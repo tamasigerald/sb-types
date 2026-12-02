@@ -5,3 +5,5 @@ src
 sb-types.config.cjs
 types
 .env*
+AGENTS.md
+docs
