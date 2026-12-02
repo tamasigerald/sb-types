@@ -16,8 +16,12 @@ export const initProgram = async () => {
     .version(getVersion())
     .description("An example CLI for managing a directory")
     .option("-o, --overwrite", "overwrite the output file")
-    .option("-env, --env-path <path>", "path to the env file")
+    .option("-e, --env-path <path>", "path to the env file")
     .option("-p, --prettier", "prettier print the output file");
 
-  program.parse(process.argv);
+  // Commander 13+ rejects multi-letter short flags, so keep the old
+  // `-env <path>` form working by mapping it to `--env-path`.
+  const argv = process.argv.map((arg) => (arg === "-env" ? "--env-path" : arg));
+
+  program.parse(argv);
 };
