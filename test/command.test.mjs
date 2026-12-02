@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, test } from "node:test";
 import {
   configFile,
   createProject,
+  removeProjects,
   runCli,
   startFakeStoryblok,
   typeCheck,
@@ -23,7 +24,10 @@ describe("sb-types command", () => {
     });
   });
 
-  afterEach(() => server.close());
+  afterEach(async () => {
+    await server.close();
+    removeProjects();
+  });
 
   const project = () =>
     createProject({

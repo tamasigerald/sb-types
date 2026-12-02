@@ -46,9 +46,17 @@ export const startFakeStoryblok = async (datasources) => {
   };
 };
 
+const projects = [];
+
+/** Removes every temporary project folder made by `createProject`. */
+export const removeProjects = () => {
+  for (const dir of projects.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
+};
+
 /** Creates a temporary project folder holding the given files. */
 export const createProject = (files) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sb-types-test-"));
+  projects.push(dir);
   for (const [name, content] of Object.entries(files)) {
     fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
     fs.writeFileSync(path.join(dir, name), content);
