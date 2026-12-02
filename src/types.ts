@@ -21,6 +21,11 @@ export type ConfigDatasource = {
    */
   typeName?: string;
   /**
+   * Whether the type holds the entry names or the entry values (the base `value`, not `dimension_value`).
+   * @default "name"
+   */
+  use?: "name" | "value";
+  /**
    * Output file name, relative to the folder of `outputPath`
    * (`outputPath: "./types/sb-types.ts"` and `outputFile: "colors.ts"` write `./types/colors.ts`).
    * Datasources with the same resolved path share one file.

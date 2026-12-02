@@ -1,0 +1,80 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { after, describe, test } from "node:test";
+
+import { configFile, createProject, removeProjects, runCli, startFakeStoryblok } from "./helpers.mjs";
+
+const TOKEN = "secret-token-123";
+const OLD = "// OLD CONTENT\n";
+const servers = [];
+
+after(async () => {
+  await Promise.all(servers.map((server) => server.close()));
+  removeProjects();
+});
+
+const setup = async (datasources, configured) => {
+  const server = await startFakeStoryblok(datasources);
+  servers.push(server);
+  const dir = createProject({
+    "sb-types.config.cjs": configFile({ endpoint: server.endpoint, token: TOKEN, datasources: configured }),
+    "types/sb-types.ts": OLD,
+  });
+  return { server, dir };
+};
+
+const output = (dir) => fs.readFileSync(path.join(dir, "types/sb-types.ts"), "utf8");
+
+describe("use", { concurrency: true }, () => {
+  test("names are the default", async () => {
+    const { dir } = await setup({ colors: ["Red", "Blue"] }, [{ name: "colors" }]);
+    const result = await runCli(dir);
+    assert.equal(result.code, 0, result.stderr);
+    assert.match(output(dir), /export type Colors = 'Blue' \| 'Red';/);
+  });
+
+  test("use name gives names", async () => {
+    const { dir } = await setup({ colors: ["Red"] }, [{ name: "colors", use: "name" }]);
+    const result = await runCli(dir);
+    assert.equal(result.code, 0, result.stderr);
+    assert.match(output(dir), /export type Colors = 'Red';/);
+  });
+
+  test("use value gives base values, not dimension values", async () => {
+    const { dir } = await setup({ colors: ["Red", "Blue"] }, [{ name: "colors", use: "value" }]);
+    const result = await runCli(dir);
+    assert.equal(result.code, 0, result.stderr);
+    assert.match(output(dir), /export type Colors = 'blue' \| 'red';/);
+    assert.ok(!output(dir).includes("dimension-"));
+  });
+
+  test("names and values mix across datasources", async () => {
+    const { dir } = await setup({ colors: ["Red"], sizes: ["Big"] }, [
+      { name: "colors", use: "value" },
+      { name: "sizes" },
+    ]);
+    const result = await runCli(dir);
+    assert.equal(result.code, 0, result.stderr);
+    assert.match(output(dir), /export type Colors = 'red';/);
+    assert.match(output(dir), /export type Sizes = 'Big';/);
+  });
+
+  test("values are escaped, deduplicated and sorted", async () => {
+    const { dir } = await setup({ quotes: ["It's", "IT'S", "B\\x", "a"] }, [{ name: "quotes", use: "value" }]);
+    const result = await runCli(dir);
+    assert.equal(result.code, 0, result.stderr);
+    assert.match(output(dir), /export type Quotes = 'a' \| 'b\\\\x' \| 'it\\'s';/);
+  });
+
+  test("an invalid use exits with 1, names the datasource and keeps the output", async () => {
+    const { dir } = await setup({ colors: ["Red"], sizes: ["Big"] }, [
+      { name: "colors" },
+      { name: "sizes", use: "values" },
+    ]);
+    const result = await runCli(dir);
+    assert.equal(result.code, 1);
+    assert.match(result.stderr, /Datasource "sizes".*use/);
+    assert.equal(output(dir), OLD);
+  });
+});

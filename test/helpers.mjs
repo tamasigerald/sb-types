@@ -99,7 +99,7 @@ export const startFakeStoryblok = async (datasources, { respond, delay = 0, list
           id: start + i + 1,
           name,
           value: name.toLowerCase(),
-          dimension_value: null,
+          dimension_value: `dimension-${name}`,
         })),
       })
     );

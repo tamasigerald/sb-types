@@ -11,6 +11,7 @@ import {
   getName,
   getProgramOptions,
   getTypeName,
+  getUse,
   parseDatasourceResponse,
   prettierFormat,
   registerSecret,
@@ -154,6 +155,7 @@ export const init = async () => {
 
   // Invalid or reserved type names are known without a request: fail before fetching.
   const typeNames = config.datasources.map(getTypeName);
+  const uses = config.datasources.map(getUse);
 
   logger.info("Fetching datasources...");
 
@@ -191,7 +193,7 @@ export const init = async () => {
     const filePath = realTarget(displayPath, path.join(process.cwd(), displayPath));
 
     const typeName = typeNames[index];
-    const entry = { name: datasource.name, typeName, data: parseDatasourceResponse(result.value, typeName) };
+    const entry = { name: datasource.name, typeName, data: parseDatasourceResponse(result.value, typeName, uses[index]) };
     const output = outputs.get(filePath);
     if (output) output.datasources.push(entry);
     else outputs.set(filePath, { displayPath, filePath, datasources: [entry] });

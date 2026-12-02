@@ -79,12 +79,24 @@ export const assertUniqueTypeNames = (
   }
 };
 
-/** The type of one datasource: the entry names without duplicates, sorted, or `never` when there are none. */
+/** What a datasource type holds: entry names (the default) or entry values. */
+export const getUse = ({ name, use }: ConfigDatasource): "name" | "value" => {
+  if (use === undefined) return "name";
+  if (use !== "name" && use !== "value") {
+    throw new CliError(
+      `Datasource "${name}": \`use\` must be "name" or "value", got ${JSON.stringify(use) ?? String(use)}.`
+    );
+  }
+  return use;
+};
+
+/** The type of one datasource: the entry names or values without duplicates, sorted, or `never` when there are none. */
 export const parseDatasourceResponse = (
   response: DatasourceResponse,
-  typeName: string
+  typeName: string,
+  use: "name" | "value" = "name"
 ) => {
-  const names = [...new Set(response.datasource_entries.map(({ name }) => name))].sort();
+  const names = [...new Set(response.datasource_entries.map((entry) => entry[use]))].sort();
   return `\nexport type ${typeName} = ${
     names.length ? names.map(toStringLiteral).join(" | ") : "never"
   };`;
