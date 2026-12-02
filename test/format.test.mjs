@@ -121,6 +121,17 @@ describe("formatters", () => {
       assert.match(read(dir, "types/sizes.ts"), /'m' \| 's'/);
     });
 
+    test("a failing Prettier gives a clear error and changes no file", async () => {
+      const dir = project({ ".prettierrc": "{ not valid json" });
+
+      const result = await runCli(dir, ["--format", "prettier"]);
+
+      assert.equal(result.code, 1, result.stdout + result.stderr);
+      assert.match(result.stderr, /Could not format \.\/types\/[\w-]+\.ts: /);
+      assert.ok(!result.stderr.includes(TOKEN));
+      assertUntouched(dir);
+    });
+
     test("a project without prettier gets an install hint, before any request, and no file changes", async () => {
       const dir = project({}, { install: ["@biomejs"] });
 
@@ -208,6 +219,19 @@ describe("formatters", () => {
       assert.equal(result.code, 1, result.stdout + result.stderr);
       assert.match(result.stderr, /Could not format \.\/types\/[\w-]+\.ts: .*indentWidth/s);
       assert.ok(!result.stderr.includes(TOKEN));
+      assertUntouched(dir);
+    });
+
+    test("a Biome that returns nothing is an error, not an empty output file", async () => {
+      const dir = project({
+        "node_modules/@biomejs/biome/package.json": JSON.stringify({ name: "@biomejs/biome", bin: { biome: "bin.cjs" } }),
+        "node_modules/@biomejs/biome/bin.cjs": "process.stdin.resume().on('end', () => process.exit(0));",
+      }, { install: ["prettier"] });
+
+      const result = await runCli(dir, ["--format", "biome"]);
+
+      assert.equal(result.code, 1, result.stdout + result.stderr);
+      assert.match(result.stderr, /Could not format \.\/types\/[\w-]+\.ts: biome returned no output/);
       assertUntouched(dir);
     });
 

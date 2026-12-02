@@ -92,7 +92,10 @@ const loadBiome = (): Formatter => {
         child.stdin.on("error", () => {}); // a Biome that exits early: the exit code tells why
         child.on("error", (error) => reject(new Error(`could not run biome: ${error.message}`)));
         child.on("close", (exitCode) => {
-          if (exitCode === 0) return resolve(stdout);
+          if (exitCode === 0) {
+            // Never an empty file: valid output goes in, so something must come out.
+            return code.trim() && !stdout.trim() ? reject(new Error("biome returned no output")) : resolve(stdout);
+          }
           reject(new Error(stderr.trim() || stdout.trim() || `biome exited with code ${exitCode}`));
         });
         child.stdin.end(code);
