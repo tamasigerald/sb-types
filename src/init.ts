@@ -5,6 +5,7 @@ import { DEFAULT_OUTPUT_PATH } from "@/constants";
 import {
   CliError,
   checkConfigFile,
+  formatError,
   fetchStoryblokDatasource,
   getName,
   getProgramOptions,
@@ -21,9 +22,13 @@ type OutputFile = {
   datasources: { name: string; data: string }[];
 };
 
-/** Writes every file, or none of them: each is staged beside its target, then renamed. */
+/**
+ * Writes every file, or none of them: each is staged beside its target, then renamed.
+ * If a rename fails, files already replaced are restored from memory.
+ */
 const writeFiles = (files: { displayPath: string; filePath: string; content: string }[]) => {
   const staged: { temp: string; filePath: string }[] = [];
+  const replaced: { filePath: string; previous: Buffer | null }[] = [];
 
   try {
     for (const { displayPath, filePath, content } of files) {
@@ -37,9 +42,24 @@ const writeFiles = (files: { displayPath: string; filePath: string; content: str
       }
     }
 
-    for (const { temp, filePath } of staged) fs.renameSync(temp, filePath);
+    for (const { temp, filePath } of staged) {
+      const previous = fs.existsSync(filePath) && fs.statSync(filePath).isFile() ? fs.readFileSync(filePath) : null;
+      fs.renameSync(temp, filePath);
+      replaced.push({ filePath, previous });
+    }
   } catch (error) {
-    for (const { temp } of staged) fs.rmSync(temp, { force: true });
+    // Cleanup is best effort: it must never hide the error that started it.
+    for (const { filePath, previous } of replaced.reverse()) {
+      try {
+        if (previous) fs.writeFileSync(filePath, previous);
+        else fs.rmSync(filePath, { force: true });
+      } catch {}
+    }
+    for (const { temp } of staged) {
+      try {
+        fs.rmSync(temp, { force: true });
+      } catch {}
+    }
     if (error instanceof CliError) throw error;
     throw new CliError(`Could not write the output files: ${(error as Error).message}`);
   }
@@ -82,7 +102,7 @@ export const init = async () => {
 
   const failures = results.flatMap((result) =>
     result.status === "rejected"
-      ? [result.reason instanceof Error ? result.reason.message : String(result.reason)]
+      ? [formatError(result.reason)]
       : []
   );
   if (failures.length) throw new CliError(failures.join("\n"));
@@ -98,7 +118,8 @@ export const init = async () => {
     const fullPath = config.outputPath || DEFAULT_OUTPUT_PATH;
     const fileName = datasource.outputFile || path.basename(fullPath);
     const displayPath = `${path.dirname(fullPath)}/${fileName}`;
-    const filePath = path.resolve(process.cwd(), displayPath);
+    // path.join, not resolve: an absolute outputPath has always landed under the current folder.
+    const filePath = path.join(process.cwd(), displayPath);
 
     const entry = { name: datasource.name, data: parseDatasourceResponse(result.value, datasource.name) };
     const output = outputs.get(filePath);

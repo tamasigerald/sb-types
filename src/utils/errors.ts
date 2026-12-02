@@ -13,11 +13,12 @@ export const registerSecret = (secret: unknown) => {
   if (typeof secret === "string" && secret) secrets.add(secret);
 };
 
-/** Replaces every registered secret, raw or URL-encoded, with `***`. */
+/** Replaces every registered secret, raw or URL-encoded in either style, with `***`. */
 export const redact = (message: string) => {
   let result = message;
   for (const secret of secrets) {
-    for (const variant of new Set([secret, encodeURIComponent(secret)])) {
+    const queryEncoded = new URLSearchParams({ t: secret }).toString().slice(2);
+    for (const variant of new Set([secret, encodeURIComponent(secret), queryEncoded])) {
       result = result.split(variant).join("***");
     }
   }
