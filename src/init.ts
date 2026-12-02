@@ -11,9 +11,10 @@ import {
   getName,
   getProgramOptions,
   getTypeName,
+  getFormatterName,
   getUse,
+  loadFormatter,
   parseDatasourceResponse,
-  prettierFormat,
   registerSecret,
 } from "@/utils";
 
@@ -134,6 +135,7 @@ const writeFiles = (files: { displayPath: string; filePath: string; content: str
 
 export const init = async () => {
   const options = getProgramOptions();
+  const formatterName = getFormatterName(options);
   const config = await checkConfigFile();
 
   if (!config.api || !config.api?.endpoint || !config.api?.token) {
@@ -152,6 +154,9 @@ export const init = async () => {
       "Missing datasources\nPlease add a list of datasources, each with a name, to your sb-types.config.cjs file"
     );
   }
+
+  // A missing formatter is known without a request: fail before fetching.
+  const formatter = loadFormatter(formatterName);
 
   // Invalid or reserved type names are known without a request: fail before fetching.
   const typeNames = config.datasources.map(getTypeName);
@@ -217,7 +222,7 @@ export const init = async () => {
         return {
           displayPath,
           filePath,
-          content: options.prettier ? await prettierFormat(content) : content,
+          content: formatter ? await formatter.format(content, filePath) : content,
         };
       } catch (error) {
         throw new CliError(`Could not format ${displayPath}: ${(error as Error).message}`);

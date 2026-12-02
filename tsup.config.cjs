@@ -11,7 +11,7 @@ export default defineConfig({
   sourcemap: true,
   format: "esm",
   minify: true,
-  external: Object.keys(pkg.dependencies),
+  external: [...Object.keys(pkg.dependencies), ...Object.keys(pkg.peerDependencies)],
   define: {
     "process.env.LOCAL_NODE_ENV":
       process.env.ENV === "dev" ? '"development"' : '"production"',
