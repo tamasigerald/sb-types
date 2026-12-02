@@ -12,7 +12,12 @@ export type DatasourceResponse = {
 export type ConfigDatasource = {
   /** Storyblok datasource name */
   name: string;
-  /** Path to the output file */
+  /**
+   * Output file name, relative to the folder of `outputPath`
+   * (`outputPath: "./types/sb-types.ts"` and `outputFile: "colors.ts"` write `./types/colors.ts`).
+   * Datasources with the same resolved path share one file.
+   * @default the file name of `outputPath`
+   */
   outputFile?: string;
   /** Number of items to fetch
    * @default 250
@@ -37,14 +42,14 @@ export type ConfigOptions = {
    * @example [
    * {
    * name: "global-translations",
-   * outputFile: "./types/global-translations.ts",
+   * outputFile: "global-translations.ts",
    * amount: 250,
    * },
    */
   datasources: ConfigDatasource[];
   /**
-   * Path to the output file. If not specified, the default path will be used
-   * Different datasources will be written to different files if specified
+   * Path to the output file. If not specified, the default path will be used.
+   * Datasources with an `outputFile` are written to that file in the same folder.
    * @default "./types/sb-types.ts"
    */
   outputPath?: string;
@@ -56,9 +61,7 @@ export type ConfigOptions = {
 };
 
 export type ProgramOptions = {
-  /** Overwrite the output file
-   * @default false
-   * */
+  /** Accepted for compatibility only: output files are always overwritten */
   overwrite: boolean;
   /** Path to env file to load environment variables from
    * @default "./.env"

@@ -3,123 +3,133 @@ import path from "node:path";
 
 import { DEFAULT_OUTPUT_PATH } from "@/constants";
 import {
+  CliError,
   checkConfigFile,
   fetchStoryblokDatasource,
   getName,
   getProgramOptions,
   parseDatasourceResponse,
   prettierFormat,
+  registerSecret,
 } from "@/utils";
 
-const options = getProgramOptions();
+type OutputFile = {
+  /** Path as shown to the user */
+  displayPath: string;
+  /** Absolute path */
+  filePath: string;
+  datasources: { name: string; data: string }[];
+};
+
+/** Writes every file, or none of them: each is staged beside its target, then renamed. */
+const writeFiles = (files: { displayPath: string; filePath: string; content: string }[]) => {
+  const staged: { temp: string; filePath: string }[] = [];
+
+  try {
+    for (const { displayPath, filePath, content } of files) {
+      fs.mkdirSync(path.dirname(filePath), { recursive: true });
+      const temp = `${filePath}.${process.pid}.tmp`;
+      staged.push({ temp, filePath });
+      try {
+        fs.writeFileSync(temp, content);
+      } catch (error) {
+        throw new CliError(`Could not write ${displayPath}: ${(error as Error).message}`);
+      }
+    }
+
+    for (const { temp, filePath } of staged) fs.renameSync(temp, filePath);
+  } catch (error) {
+    for (const { temp } of staged) fs.rmSync(temp, { force: true });
+    if (error instanceof CliError) throw error;
+    throw new CliError(`Could not write the output files: ${(error as Error).message}`);
+  }
+};
 
 export const init = async () => {
+  const options = getProgramOptions();
   const config = await checkConfigFile();
 
   if (!config.api || !config.api?.endpoint || !config.api?.token) {
-    logger.error("Missing API config");
-    logger.error("Please add an API config to your sb-types.config.cjs file");
-
-    return process.exit(1);
-  }
-
-  if (!config.datasources || !config.datasources?.length) {
-    logger.error("Missing datasources");
-    logger.error(
-      "Please add a list of datasources to your sb-types.config.cjs file"
+    throw new CliError(
+      "Missing API config\nPlease add an API config to your sb-types.config.cjs file"
     );
+  }
+  registerSecret(config.api.token);
 
-    return process.exit(1);
+  if (
+    !Array.isArray(config.datasources) ||
+    !config.datasources.length ||
+    config.datasources.some((datasource) => !datasource?.name || typeof datasource.name !== "string")
+  ) {
+    throw new CliError(
+      "Missing datasources\nPlease add a list of datasources, each with a name, to your sb-types.config.cjs file"
+    );
   }
 
-  if (config) {
-    logger.info("Fetching datasources...");
+  logger.info("Fetching datasources...");
 
-    const promises = config.datasources.map((datasource) =>
+  // 1. Fetch every datasource. Any failure stops the run before a file is touched.
+  const cv = config.cache_validation || new Date().toISOString();
+  const results = await Promise.allSettled(
+    config.datasources.map((datasource) =>
       fetchStoryblokDatasource(config.api.endpoint, config.api.token, {
         datasource: datasource.name,
         per_page: datasource.amount || 250,
-        cv: config.cache_validation || new Date().toISOString(),
+        cv,
       })
-    );
+    )
+  );
 
-    const responses = await Promise.all(promises);
+  const failures = results.flatMap((result) =>
+    result.status === "rejected"
+      ? [result.reason instanceof Error ? result.reason.message : String(result.reason)]
+      : []
+  );
+  if (failures.length) throw new CliError(failures.join("\n"));
 
-    let result: Record<
-      string,
-      {
-        datasource: {
-          data: string[];
-          name: string;
-        }[];
-        overwrite: boolean;
-        path: string;
-      }
-    > = {};
+  // 2. Build the output, grouped by resolved path.
+  const outputs = new Map<string, OutputFile>();
 
-    responses.forEach(async (response, index) => {
-      const datasource = config.datasources[index];
-      logger.success(`Datasource ${datasource.name} fetched!`);
+  results.forEach((result, index) => {
+    if (result.status !== "fulfilled") return;
+    const datasource = config.datasources[index];
+    logger.success(`Datasource ${datasource.name} fetched!`);
 
-      const fullPath = config.outputPath || DEFAULT_OUTPUT_PATH;
-      const fileName = datasource.outputFile || path.basename(fullPath);
+    const fullPath = config.outputPath || DEFAULT_OUTPUT_PATH;
+    const fileName = datasource.outputFile || path.basename(fullPath);
+    const displayPath = `${path.dirname(fullPath)}/${fileName}`;
+    const filePath = path.resolve(process.cwd(), displayPath);
 
-      const dirPath = path.dirname(fullPath);
+    const entry = { name: datasource.name, data: parseDatasourceResponse(result.value, datasource.name) };
+    const output = outputs.get(filePath);
+    if (output) output.datasources.push(entry);
+    else outputs.set(filePath, { displayPath, filePath, datasources: [entry] });
+  });
 
-      const outputPath = `${dirPath}/${fileName}`;
-
-      if (fileName in result) {
-        result[fileName].datasource = result[fileName].datasource.concat({
-          data: [parseDatasourceResponse(response, datasource.name)],
-          name: datasource.name,
-        });
-      } else {
-        result[fileName] = {
-          datasource: [
-            {
-              data: [parseDatasourceResponse(response, datasource.name)],
-              name: datasource.name,
-            },
-          ],
-          overwrite: options.overwrite,
-          path: outputPath,
-        };
-      }
-    });
-
-    Object.keys(result).forEach(async (key) => {
-      const { datasource, overwrite, path: pathString } = result[key];
-
-      const outputPath = path.join(process.cwd(), pathString);
-      fs.mkdirSync(path.dirname(outputPath), { recursive: true }); // this will create the directory if it does NOT exists
-
-      const dataString = `
+  // 3. Format everything before writing anything.
+  const files = await Promise.all(
+    [...outputs.values()].map(async ({ displayPath, filePath, datasources }) => {
+      const content = `
         // Generated by ${getName()}: ${new Date().toISOString()}
 
-        ${datasource
-          .map((ds) => `// Datasource: ${ds.name}${ds.data}\n`)
-          .join("\n")}
+        ${datasources.map((ds) => `// Datasource: ${ds.name}${ds.data}\n`).join("\n")}
       `;
 
-      const output = options.prettier
-        ? await prettierFormat(dataString)
-        : dataString;
-
-      if (overwrite) {
-        fs.writeFileSync(outputPath, output);
-        logger.success(
-          `Datasource overwritten to ${pathString} (overwrite enabled)`
-        );
-      } else {
-        if (fs.existsSync(outputPath)) {
-          fs.appendFileSync(outputPath, `\n${output}`);
-          logger.success(`Datasource appended to ${pathString}`);
-          return;
-        } else {
-          fs.writeFileSync(outputPath, output);
-          logger.success(`Datasource saved to ${pathString}`);
-        }
+      try {
+        return {
+          displayPath,
+          filePath,
+          content: options.prettier ? await prettierFormat(content) : content,
+        };
+      } catch (error) {
+        throw new CliError(`Could not format ${displayPath}: ${(error as Error).message}`);
       }
-    });
+    })
+  );
+
+  // 4. Write. Output is always overwritten.
+  writeFiles(files);
+  for (const { displayPath } of files) {
+    logger.success(`Datasource written to ${displayPath}`);
   }
 };

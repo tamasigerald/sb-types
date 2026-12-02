@@ -4,35 +4,42 @@ import path from "node:path";
 import { ConfigOptions } from "@/types";
 import { CONFIG_FILENAME } from "@/constants";
 import { development, production } from "@/mocks";
-import { isDev, prettierFormat } from "@/utils";
+import { CliError, isDev } from "@/utils";
 
+const configPath = () => path.join(process.cwd(), CONFIG_FILENAME);
+
+// Only called for a file that exists: a failure to load it is an error, never "missing".
 export const getFile = async (filePath: string) => {
   try {
     const file = await import(filePath);
     return file.default as ConfigOptions;
   } catch (error) {
-    return null;
+    throw new CliError(
+      `Could not load ${CONFIG_FILENAME}: ${(error as Error).message}. The file was left unchanged.`
+    );
   }
 };
-
-// get the config file from the current working directory
-export const getConfig = async () =>
-  await getFile(path.join(process.cwd(), CONFIG_FILENAME));
 
 // check if the config file exists in the current working directory, else create it
 export const checkConfigFile = async (): Promise<ConfigOptions> => {
   logger.info("Checking config file...");
-  const config = await getConfig();
+  const filePath = configPath();
 
-  if (!config) {
-    logger.error("Config file not found, creating one...");
-    fs.writeFileSync(
-      path.join(process.cwd(), CONFIG_FILENAME),
-      await prettierFormat(!isDev() ? production : development)
+  if (!fs.existsSync(filePath)) {
+    // The template is written as is: creating it never needs a formatter.
+    fs.writeFileSync(filePath, !isDev() ? production : development);
+
+    throw new CliError(
+      `Config file not found. Created ${CONFIG_FILENAME}, please fill in the required fields and run again.`
     );
+  }
 
-    logger.success("Config file created! Please fill in the required fields.");
-    return process.exit(0);
+  const config = await getFile(filePath);
+
+  if (typeof config !== "object" || config === null) {
+    throw new CliError(
+      `Could not load ${CONFIG_FILENAME}: it must export a config object (module.exports = { ... }). The file was left unchanged.`
+    );
   }
 
   logger.success("Config file found!");

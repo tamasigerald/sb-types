@@ -1,4 +1,5 @@
 import { DatasourceResponse } from "@/types";
+import { CliError } from "./errors";
 
 export const parseDatasourceResponse = (
   response: DatasourceResponse,
@@ -23,11 +24,34 @@ type Options = {
   cv: string;
 };
 
+const isDatasourceResponse = (body: unknown): body is DatasourceResponse =>
+  typeof body === "object" &&
+  body !== null &&
+  Array.isArray((body as DatasourceResponse).datasource_entries) &&
+  (body as DatasourceResponse).datasource_entries.every(
+    (entry) =>
+      typeof entry === "object" && entry !== null && typeof entry.name === "string"
+  );
+
+const HTTP_HINTS: Record<number, string> = {
+  401: "check your API token",
+  404: "check the datasource name and the API endpoint",
+};
+
+/** The network reason of a failed `fetch`, such as `ECONNREFUSED`. */
+const networkReason = (error: unknown) => {
+  const cause = (error as { cause?: { code?: string; message?: string } })?.cause;
+  return cause?.code || cause?.message || (error as Error)?.message || "unknown error";
+};
+
 export const fetchStoryblokDatasource = async (
   endpoint: string,
   token: string,
   options: Options
-) => {
+): Promise<DatasourceResponse> => {
+  const fail = (reason: string) =>
+    new CliError(`Datasource "${options.datasource}": ${reason}`);
+
   const params = new URLSearchParams();
   params.append("token", token);
   params.append("datasource", options.datasource);
@@ -40,9 +64,32 @@ export const fetchStoryblokDatasource = async (
     params.append("page", options.page.toString());
   }
 
-  const request = await fetch(
-    `${endpoint}/datasource_entries?${params.toString()}`
-  );
-  const response = await request.json();
-  return response;
+  let response: Response;
+  try {
+    response = await fetch(`${endpoint}/datasource_entries?${params.toString()}`);
+  } catch (error) {
+    throw fail(`request failed (${networkReason(error)})`);
+  }
+
+  if (!response.ok) {
+    const hint = HTTP_HINTS[response.status];
+    throw fail(
+      `HTTP ${response.status}${response.statusText ? ` ${response.statusText}` : ""}${
+        hint ? `, ${hint}` : ""
+      }`
+    );
+  }
+
+  let body: unknown;
+  try {
+    body = JSON.parse(await response.text());
+  } catch {
+    throw fail("the response is not valid JSON");
+  }
+
+  if (!isDatasourceResponse(body)) {
+    throw fail("unexpected response shape, expected a `datasource_entries` list of entries with a `name`");
+  }
+
+  return body;
 };

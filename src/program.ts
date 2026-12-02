@@ -13,7 +13,7 @@ export const initProgram = async () => {
     )
     .option(
       "-o, --overwrite",
-      "replace the output file instead of appending to it"
+      "accepted for compatibility; output files are always overwritten, so it has no extra effect"
     )
     .option(
       "-e, --env-path <path>",
