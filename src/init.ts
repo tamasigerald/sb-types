@@ -22,6 +22,29 @@ type OutputFile = {
   datasources: { name: string; data: string }[];
 };
 
+/** The file a path finally points to, following links, even a link whose target does not exist yet. */
+const realTarget = (filePath: string) => {
+  try {
+    return fs.realpathSync(filePath);
+  } catch {
+    try {
+      // A dangling link: stay on the link's target instead of replacing the link.
+      return path.resolve(path.dirname(filePath), fs.readlinkSync(filePath));
+    } catch {
+      return filePath;
+    }
+  }
+};
+
+const statFile = (filePath: string) => {
+  try {
+    const stat = fs.statSync(filePath);
+    return stat.isFile() ? stat : null;
+  } catch {
+    return null;
+  }
+};
+
 /**
  * Writes every file, or none of them: each is staged beside its target, then renamed.
  * If a rename fails, files already replaced are restored from memory.
@@ -31,12 +54,23 @@ const writeFiles = (files: { displayPath: string; filePath: string; content: str
   const replaced: { filePath: string; previous: Buffer | null }[] = [];
 
   try {
-    for (const { displayPath, filePath, content } of files) {
-      fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    for (const { displayPath, content, ...file } of files) {
+      fs.mkdirSync(path.dirname(file.filePath), { recursive: true });
+      // Write through a link, so the file it points to changes and the link stays.
+      const filePath = realTarget(file.filePath);
+      const existing = statFile(filePath);
+      if (existing) {
+        try {
+          fs.accessSync(filePath, fs.constants.W_OK);
+        } catch {
+          throw new CliError(`Could not write ${displayPath}: the file is not writable`);
+        }
+      }
       const temp = `${filePath}.${process.pid}.tmp`;
       staged.push({ temp, filePath });
       try {
         fs.writeFileSync(temp, content);
+        if (existing) fs.chmodSync(temp, existing.mode & 0o7777);
       } catch (error) {
         throw new CliError(`Could not write ${displayPath}: ${(error as Error).message}`);
       }

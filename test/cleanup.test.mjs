@@ -125,6 +125,17 @@ describe("environment file", () => {
     });
   }
 
+  for (const args of [["-e", ""], ["--env-path="]]) {
+    test(`${args.join(" ")} (an empty name) exits with code 1`, async () => {
+      const dir = envProject({ ".env": "STORYBLOK_TOKEN=from-default\n" });
+      const result = await runCli(dir, ["-o", ...args]);
+
+      assert.equal(result.code, 1, result.stdout + result.stderr);
+      assert.match(result.stderr, /Could not load env file/);
+      assert.equal(server.requests.length, 0);
+    });
+  }
+
   test("existing environment variables win over the file", async () => {
     const dir = envProject({ ".env": "STORYBLOK_TOKEN=from-file\n" });
     const result = await runCli(dir, ["-o"], { STORYBLOK_TOKEN: "from-process" });

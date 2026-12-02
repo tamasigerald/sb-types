@@ -106,6 +106,22 @@ describe("failed fetches", () => {
     assertSafeFailure(dir, await runCli(dir, ["-o"]), { stderr: /"colors".*ECONNREFUSED/ });
   });
 
+  test("a connection that drops while the body is read reports the network reason", async () => {
+    const server = await fakeServer({ colors: ["red"] }, { respond: () => ({ dropAfterHeaders: true }) });
+    const dir = createProject({
+      "sb-types.config.cjs": configFile({
+        endpoint: server.endpoint,
+        token: TOKEN,
+        datasources: [{ name: "colors" }],
+      }),
+      "types/sb-types.ts": OLD,
+    });
+
+    const result = await runCli(dir, ["-o"]);
+    assertSafeFailure(dir, result, { stderr: /"colors": request failed \(/ });
+    assert.doesNotMatch(result.stderr, /not valid JSON/);
+  });
+
   test("an invalid endpoint never shows the token", async () => {
     const dir = createProject({
       "sb-types.config.cjs": configFile({
@@ -239,6 +255,29 @@ describe("config", () => {
     assert.equal(read(dir, "sb-types.config.cjs"), throwing);
   });
 
+  test("a config that throws null is named in the error", async () => {
+    const dir = createProject({ "sb-types.config.cjs": "throw null;\n" });
+
+    const result = await runCli(dir);
+
+    assert.equal(result.code, 1);
+    assert.match(result.stderr, /Could not load sb-types\.config\.cjs: null/);
+    assert.doesNotMatch(result.stderr, /Unexpected error/);
+  });
+
+  test("a token loaded from .env never shows in an error thrown by the config", async () => {
+    const dir = createProject({
+      ".env": `STORYBLOK_TOKEN=${TOKEN}\n`,
+      "sb-types.config.cjs": 'throw new Error("bad token " + process.env.STORYBLOK_TOKEN);\n',
+    });
+
+    const result = await runCli(dir);
+
+    assert.equal(result.code, 1);
+    assert.match(result.stderr, /bad token \*\*\*/);
+    assert.ok(!(result.stdout + result.stderr).includes(TOKEN), "token is not shown");
+  });
+
   test("missing API settings are reported", async () => {
     const dir = createProject({
       "sb-types.config.cjs": 'module.exports = { api: { endpoint: "http://x", token: "" }, datasources: [{ name: "a" }] };\n',
@@ -334,6 +373,52 @@ describe("write stage", () => {
 
     assert.equal(result.code, 1, result.stdout + result.stderr);
     assert.deepEqual(fs.readdirSync(path.join(dir, "types")), ["blocked.ts"]);
+  });
+
+  const linkedProject = async (extra = {}) => {
+    const server = await fakeServer({ colors: ["red"] });
+    return createProject({
+      "sb-types.config.cjs": `module.exports = ${JSON.stringify({
+        api: { endpoint: server.endpoint, token: TOKEN },
+        outputPath: "./types/sb-types.ts",
+        datasources: [{ name: "colors" }],
+      })};\n`,
+      ...extra,
+    });
+  };
+
+  test("an output that is a link is written through, and the link stays", async () => {
+    const dir = await linkedProject({ "shared/sb-types.ts": OLD });
+    fs.mkdirSync(path.join(dir, "types"));
+    fs.symlinkSync("../shared/sb-types.ts", path.join(dir, "types/sb-types.ts"));
+
+    const result = await runCli(dir);
+
+    assert.equal(result.code, 0, result.stderr);
+    assert.ok(fs.lstatSync(path.join(dir, "types/sb-types.ts")).isSymbolicLink(), "still a link");
+    assert.match(read(dir, "shared/sb-types.ts"), /export type Colors =/);
+  });
+
+  test("an output keeps its permissions", async () => {
+    const dir = await linkedProject({ "types/sb-types.ts": OLD });
+    fs.chmodSync(path.join(dir, "types/sb-types.ts"), 0o600);
+
+    const result = await runCli(dir);
+
+    assert.equal(result.code, 0, result.stderr);
+    assert.equal(fs.statSync(path.join(dir, "types/sb-types.ts")).mode & 0o777, 0o600);
+  });
+
+  test("a read-only output is not overwritten", { skip: process.getuid?.() === 0 }, async () => {
+    const dir = await linkedProject({ "types/sb-types.ts": OLD });
+    fs.chmodSync(path.join(dir, "types/sb-types.ts"), 0o444);
+
+    const result = await runCli(dir);
+
+    assert.equal(result.code, 1, result.stdout + result.stderr);
+    assert.match(result.stderr, /types\/sb-types\.ts: the file is not writable/);
+    assert.equal(read(dir, "types/sb-types.ts"), OLD);
+    assert.deepEqual(fs.readdirSync(path.join(dir, "types")), ["sb-types.ts"], "no temporary file is left");
   });
 
   test("an absolute outputPath lands under the current folder, as before", async () => {

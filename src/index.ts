@@ -4,7 +4,7 @@ import { existsSync } from "node:fs";
 
 import { init } from "@/init";
 import { initProgram } from "@/program";
-import { CliError, formatError, getProgramOptions, logger } from "@/utils";
+import { CliError, formatError, getProgramOptions, logger, registerEnvSecrets } from "@/utils";
 
 global.logger = logger;
 
@@ -12,11 +12,11 @@ const main = async () => {
   await initProgram();
 
   const { envPath } = getProgramOptions();
-  const envFile = envPath || ".env";
+  const envFile = envPath ?? ".env";
 
-  // A missing default `.env` is fine; a file chosen with `-e` must exist.
+  // A missing default `.env` is fine; a file chosen with `-e` must exist, even if the name is empty.
   // Variables that already exist in the environment are never overridden.
-  if (envPath || existsSync(envFile)) {
+  if (envPath !== undefined || existsSync(envFile)) {
     try {
       process.loadEnvFile(envFile);
     } catch (error) {
@@ -25,6 +25,9 @@ const main = async () => {
       );
     }
   }
+
+  // Before the config is imported: an error it throws must not show a token.
+  registerEnvSecrets();
 
   const isDev = process.env.NODE_ENV === "development";
 

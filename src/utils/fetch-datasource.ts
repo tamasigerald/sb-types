@@ -65,8 +65,11 @@ export const fetchStoryblokDatasource = async (
   }
 
   let response: Response;
+  let text = "";
   try {
     response = await fetch(`${endpoint}/datasource_entries?${params.toString()}`);
+    // Reading the body can fail too, such as a connection that drops after the headers.
+    if (response.ok) text = await response.text();
   } catch (error) {
     throw fail(`request failed (${networkReason(error)})`);
   }
@@ -82,7 +85,7 @@ export const fetchStoryblokDatasource = async (
 
   let body: unknown;
   try {
-    body = JSON.parse(await response.text());
+    body = JSON.parse(text);
   } catch {
     throw fail("the response is not valid JSON");
   }

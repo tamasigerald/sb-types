@@ -4,7 +4,7 @@ import path from "node:path";
 import { ConfigOptions } from "@/types";
 import { CONFIG_FILENAME } from "@/constants";
 import { development, production } from "@/mocks";
-import { CliError, isDev } from "@/utils";
+import { CliError, errorMessage, isDev } from "@/utils";
 
 const configPath = () => path.join(process.cwd(), CONFIG_FILENAME);
 
@@ -15,7 +15,7 @@ export const getFile = async (filePath: string) => {
     return file.default as ConfigOptions;
   } catch (error) {
     throw new CliError(
-      `Could not load ${CONFIG_FILENAME}: ${(error as Error).message}. The file was left unchanged.`
+      `Could not load ${CONFIG_FILENAME}: ${errorMessage(error)}. The file was left unchanged.`
     );
   }
 };

@@ -21,6 +21,13 @@ export const startFakeStoryblok = async (datasources, { respond } = {}) => {
     requests.push({ path: url.pathname, params: Object.fromEntries(url.searchParams) });
 
     const custom = respond?.(url.searchParams.get("datasource"));
+    if (custom?.dropAfterHeaders) {
+      // Promise more bytes than are sent, then cut the connection.
+      res.writeHead(200, { "content-type": "application/json", "content-length": 1000 });
+      res.write('{"datasource_entries":');
+      return setTimeout(() => res.socket.destroy(), 50);
+    }
+
     if (custom) {
       res.writeHead(custom.status, { "content-type": "application/json" });
       return res.end(custom.body);
