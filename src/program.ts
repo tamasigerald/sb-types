@@ -1,23 +1,25 @@
 import { Command } from "commander";
-import clear from "clear";
-import figlet from "figlet";
 
-import { getName, getVersion, logger } from "@/utils";
+import { getName, getVersion } from "@/utils";
 
 export const program = new Command();
 
 export const initProgram = async () => {
-  clear();
-
-  logger.info(figlet.textSync(getName(), { horizontalLayout: "full" }), true);
-  logger.info(`version: ${getVersion()}`, true);
-
   program
+    .name(getName())
     .version(getVersion())
-    .description("An example CLI for managing a directory")
-    .option("-o, --overwrite", "overwrite the output file")
-    .option("-e, --env-path <path>", "path to the env file")
-    .option("-p, --prettier", "prettier print the output file");
+    .description(
+      "Generate TypeScript types from Storyblok datasources, as configured in sb-types.config.cjs"
+    )
+    .option(
+      "-o, --overwrite",
+      "accepted for compatibility; output files are always overwritten, so it has no extra effect"
+    )
+    .option(
+      "-e, --env-path <path>",
+      "env file to load variables from (-env also works); defaults to .env, which may be missing",
+    )
+    .option("-p, --prettier", "format the output file with prettier");
 
   // Commander 13+ rejects multi-letter short flags, so keep the old
   // `-env <path>` form working by mapping it to `--env-path`.

@@ -10,12 +10,28 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const CLI = path.join(root, "dist", "index.js");
 export const TSC = path.join(root, "node_modules", "typescript", "bin", "tsc");
 
-/** Starts a fake Storyblok CDN. `datasources` maps a datasource name to entry names. */
-export const startFakeStoryblok = async (datasources) => {
+/**
+ * Starts a fake Storyblok CDN. `datasources` maps a datasource name to entry names.
+ * `respond(datasourceName)` may return `{ status, body }` to replace the normal answer.
+ */
+export const startFakeStoryblok = async (datasources, { respond } = {}) => {
   const requests = [];
   const server = createServer((req, res) => {
     const url = new URL(req.url, "http://localhost");
     requests.push({ path: url.pathname, params: Object.fromEntries(url.searchParams) });
+
+    const custom = respond?.(url.searchParams.get("datasource"));
+    if (custom?.dropAfterHeaders) {
+      // Promise more bytes than are sent, then cut the connection.
+      res.writeHead(200, { "content-type": "application/json", "content-length": 1000 });
+      res.write('{"datasource_entries":');
+      return setTimeout(() => res.socket.destroy(), 50);
+    }
+
+    if (custom) {
+      res.writeHead(custom.status, { "content-type": "application/json" });
+      return res.end(custom.body);
+    }
 
     const entries = datasources[url.searchParams.get("datasource")];
     if (url.pathname !== "/datasource_entries" || !entries) {

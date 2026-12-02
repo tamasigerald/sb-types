@@ -1,3 +1,4 @@
+export * from "./errors";
 export * from "./fetch-datasource";
 export * from "./get-config-file";
 export * from "./get-lib-data";
