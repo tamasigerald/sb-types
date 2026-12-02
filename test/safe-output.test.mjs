@@ -198,6 +198,29 @@ describe("failed fetches", () => {
     assert.match(result.stderr, /"colors".*HTTP 500/);
     assert.match(result.stderr, /"sizes".*HTTP 500/);
   });
+
+  test("a formatter failure writes no file", async () => {
+    const server = await fakeServer({ colors: ["red"], sizes: ["s"] });
+    // Prettier looks for its config above the working folder, so the project sits one folder down.
+    const root = createProject({
+      ".prettierrc": JSON.stringify({ tabWidth: "wide" }),
+      "app/sb-types.config.cjs": configFile({
+        endpoint: server.endpoint,
+        token: TOKEN,
+        datasources: [{ name: "colors" }, { name: "sizes", outputFile: "sizes.ts" }],
+      }),
+      "app/types/sb-types.ts": OLD,
+    });
+    const dir = path.join(root, "app");
+
+    // Prettier rejects an option value of the wrong type.
+    const result = await runCli(dir, ["-p", "-o"]);
+
+    assert.equal(result.code, 1, result.stdout + result.stderr);
+    assert.match(result.stderr, /Could not format \.\/types\/[\w-]+\.ts: .*tabWidth/);
+    assert.equal(read(dir, "types/sb-types.ts"), OLD);
+    assert.ok(!fs.existsSync(path.join(dir, "types/sizes.ts")));
+  });
 });
 
 describe("config", () => {

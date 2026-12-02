@@ -1,3 +1,5 @@
+import { inspect } from "node:util";
+
 import { CliError } from "./errors";
 import type { ConfigDatasource, DatasourceResponse, DatasourceUse } from "@/types";
 
@@ -11,9 +13,9 @@ const ESCAPES: Record<string, string> = {
   "\r": "\\r",
 };
 
-// Quotes, backslashes, control characters, line and paragraph separators, and lone surrogates.
+// Quotes, backslashes, control characters (C0, DEL and C1), line and paragraph separators, and lone surrogates.
 const NEEDS_ESCAPE =
-  /[\\'\u0000-\u001f\u2028\u2029]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g;
+  /[\\'\u0000-\u001f\u007f-\u009f\u2028\u2029]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g;
 
 /** A single-quoted TypeScript string literal that holds exactly `text`. No formatter is needed. */
 export const toStringLiteral = (text: string) =>
@@ -25,10 +27,10 @@ export const toStringLiteral = (text: string) =>
 /** Words that cannot be the name of a type alias: reserved words and built-in type names. */
 const RESERVED_TYPE_NAMES = new Set(
   (
-    "any as asserts bigint boolean break case catch class const continue debugger default delete do else " +
-    "enum export extends false finally for function if implements import in instanceof interface let " +
-    "never new null number object package private protected public return static string super switch " +
-    "symbol this throw true try typeof undefined unknown var void while with yield await"
+    "any as bigint boolean break case catch class const continue debugger default delete do else " +
+    "enum export extends false finally for function if implements import in infer instanceof interface keyof let " +
+    "never new null number object package private protected public readonly return static string super switch " +
+    "symbol this throw true try typeof undefined unique unknown var void while with yield await"
   ).split(" ")
 );
 
@@ -84,7 +86,7 @@ export const getUse = ({ name, use }: ConfigDatasource): DatasourceUse => {
   if (use === undefined) return "name";
   if (use !== "name" && use !== "value") {
     throw new CliError(
-      `Datasource "${name}": \`use\` must be "name" or "value", got ${JSON.stringify(use) ?? String(use)}.`
+      `Datasource "${name}": \`use\` must be "name" or "value", got ${inspect(use, { depth: 0, breakLength: Infinity })}.`
     );
   }
   return use;

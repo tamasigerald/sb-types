@@ -69,6 +69,8 @@ describe("escaping", { concurrency: true }, () => {
     "carriage\rreturn",
     "nul\u0000byte",
     "bell\u0007",
+    "delete\u007fchar",
+    "c1\u0080\u0085\u009fchars",
     "sep arator ",
     "ends with \\",
     "\\'",
@@ -96,6 +98,15 @@ describe("escaping", { concurrency: true }, () => {
       "// @ts-expect-error not an entry",
       `export const quote: Colors = ${literal("its")};`,
     ]);
+  });
+
+  test("no control character is written raw into the file", async () => {
+    const { dir } = await setup({ colors: texts });
+
+    const result = await runCli(dir);
+
+    assert.equal(result.code, 0, result.stderr);
+    assert.doesNotMatch(output(dir), /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u2028\u2029]/);
   });
 
   test("the file holds exactly the entries, nothing injected", async () => {
@@ -330,6 +341,10 @@ describe("type names", { concurrency: true }, () => {
     ["colors", "undefined"],
     ["colors", "interface"],
     ["colors", "default"],
+    ["colors", "keyof"],
+    ["colors", "readonly"],
+    ["colors", "unique"],
+    ["colors", "infer"],
   ]) {
     test(`the reserved word "${typeName}" is rejected`, async () => {
       const { server, dir } = await setup({ [name]: ["red"] }, {}, [{ name, typeName }]);
@@ -340,6 +355,15 @@ describe("type names", { concurrency: true }, () => {
       assert.equal(server.requests.length, 0);
     });
   }
+
+  test("asserts is a valid type name", async () => {
+    const { dir } = await setup({ colors: ["red"] }, {}, [{ name: "colors", typeName: "asserts" }]);
+
+    const result = await runCli(dir);
+
+    assert.equal(result.code, 0, result.stderr);
+    await assertCompiles(dir, ["asserts"], ['export const a: asserts = "red";']);
+  });
 
   test("a typeName that is not a string is rejected", async () => {
     const { dir } = await setup({ colors: ["red"] }, {}, [{ name: "colors", typeName: 5 }]);

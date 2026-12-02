@@ -88,4 +88,29 @@ describe("use", { concurrency: true }, () => {
     assert.match(result.stderr, /Datasource "sizes".*use/);
     assert.equal(output(dir), OLD);
   });
+
+  for (const [title, expression, shown] of [
+    ["a BigInt", "10n", "10n"],
+    ["an object that contains itself", "(() => { const x = {}; x.x = x; return x; })()", "<ref"],
+  ]) {
+    test(`${title} as use is reported with the datasource name`, async () => {
+      const server = await startFakeStoryblok({ sizes: ["Big"] });
+      servers.push(server);
+      const dir = createProject({
+        "sb-types.config.cjs": `module.exports = {
+          api: { endpoint: ${JSON.stringify(server.endpoint)}, token: ${JSON.stringify(TOKEN)} },
+          datasources: [{ name: "sizes", use: ${expression} }],
+          outputPath: "./types/sb-types.ts",
+        };\n`,
+        "types/sb-types.ts": OLD,
+      });
+
+      const result = await runCli(dir);
+
+      assert.equal(result.code, 1);
+      assert.match(result.stderr, new RegExp(`Datasource "sizes".*use.*${shown}`));
+      assert.doesNotMatch(result.stderr, /Unexpected error|serialize/);
+      assert.equal(output(dir), OLD);
+    });
+  }
 });
