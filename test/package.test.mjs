@@ -10,9 +10,13 @@ import { TSC, configFile, createProject, removeProjects, startFakeStoryblok } fr
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
+// `npm publish --dry-run` runs `prepublishOnly`, so these tests see `npm_config_dry_run=true`. Passed on
+// to `npm pack`, it writes no tarball. The npm calls below must always do their real work.
+const { npm_config_dry_run: _dryRun, ...env } = process.env;
+
 const run = (command, args, cwd) =>
   new Promise((resolve, reject) => {
-    execFile(command, args, { cwd, maxBuffer: 16 * 1024 * 1024 }, (error, stdout, stderr) =>
+    execFile(command, args, { cwd, env, maxBuffer: 16 * 1024 * 1024 }, (error, stdout, stderr) =>
       error ? reject(new Error(`${command} ${args.join(" ")} failed: ${stderr || error.message}`)) : resolve(stdout)
     );
   });
@@ -88,12 +92,14 @@ describe("package", () => {
       },
       { install: [] }
     );
-    const bin = path.join(installed, "node_modules", "sb-types", "dist", "index.js");
+    // The command the way `npx sb-types` runs it: the link npm made in `.bin`, which needs the
+    // shebang line and the executable bit of the built file.
+    const bin = path.join(installed, "node_modules", ".bin", "sb-types");
 
     const result = await new Promise((resolve) => {
       execFile(
-        process.execPath,
-        [bin],
+        bin,
+        [],
         { cwd: dir, env: { PATH: process.env.PATH } },
         (error, stdout, stderr) => resolve({ code: error ? (error.code ?? 1) : 0, stdout, stderr })
       );
@@ -103,30 +109,37 @@ describe("package", () => {
     assert.match(fs.readFileSync(path.join(dir, "types/sb-types.ts"), "utf8"), /export type Colors = ?\s*'blue' \| 'red';/);
   });
 
-  test("exports the ConfigOptions type", async () => {
-    fs.writeFileSync(
-      path.join(installed, "config.ts"),
-      [
-        'import type { ConfigOptions } from "sb-types";',
-        "export const config: ConfigOptions = {",
-        '  api: { endpoint: "https://api.storyblok.com/v2/cdn", token: "token" },',
-        '  datasources: [{ name: "colors", use: "value" }],',
-        "};",
-        '// @ts-expect-error `use` only accepts "name" or "value"',
-        'export const invalid: ConfigOptions = { api: { endpoint: "", token: "" }, datasources: [{ name: "colors", use: "id" }] };',
-        "",
-      ].join("\n")
-    );
-
-    const output = await new Promise((resolve) => {
-      execFile(
-        process.execPath,
-        [TSC, "--noEmit", "--strict", "--target", "esnext", "--module", "esnext", "--moduleResolution", "bundler", "config.ts"],
-        { cwd: installed },
-        (error, stdout, stderr) => resolve({ code: error ? (error.code ?? 1) : 0, output: stdout + stderr })
+  // `module: node16` is left out on purpose: it rejects a type import of this ES module from a
+  // CommonJS file (TS1541), which the README states.
+  for (const [name, flags] of [
+    ["moduleResolution bundler", ["--module", "esnext", "--moduleResolution", "bundler"]],
+    ["module nodenext", ["--module", "nodenext"]],
+  ]) {
+    test(`exports the ConfigOptions type with ${name}`, async () => {
+      fs.writeFileSync(
+        path.join(installed, "config.ts"),
+        [
+          'import type { ConfigOptions } from "sb-types";',
+          "export const config: ConfigOptions = {",
+          '  api: { endpoint: "https://api.storyblok.com/v2/cdn", token: "token" },',
+          '  datasources: [{ name: "colors", use: "value" }],',
+          "};",
+          '// @ts-expect-error `use` only accepts "name" or "value"',
+          'export const invalid: ConfigOptions = { api: { endpoint: "", token: "" }, datasources: [{ name: "colors", use: "id" }] };',
+          "",
+        ].join("\n")
       );
-    });
 
-    assert.equal(output.code, 0, output.output);
-  });
+      const output = await new Promise((resolve) => {
+        execFile(
+          process.execPath,
+          [TSC, "--noEmit", "--strict", "--target", "esnext", ...flags, "config.ts"],
+          { cwd: installed },
+          (error, stdout, stderr) => resolve({ code: error ? (error.code ?? 1) : 0, output: stdout + stderr })
+        );
+      });
+
+      assert.equal(output.code, 0, output.output);
+    });
+  }
 });
