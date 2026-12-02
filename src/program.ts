@@ -19,6 +19,10 @@ export const initProgram = async () => {
       "-e, --env-path <path>",
       "env file to load variables from (-env also works); defaults to .env, which may be missing",
     )
+    .option(
+      "--check",
+      "write nothing; exit with code 1 and list the output files that are missing or outdated (use the same formatter option as when generating)"
+    )
     .option("-p, --prettier", "shortcut for --format prettier")
     .option(
       "--format <formatter>",

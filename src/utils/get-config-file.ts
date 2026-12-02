@@ -21,11 +21,15 @@ export const getFile = async (filePath: string) => {
 };
 
 // check if the config file exists in the current working directory, else create it
-export const checkConfigFile = async (): Promise<ConfigOptions> => {
+export const checkConfigFile = async ({ createTemplate = true } = {}): Promise<ConfigOptions> => {
   logger.info("Checking config file...");
   const filePath = configPath();
 
   if (!fs.existsSync(filePath)) {
+    // Check mode writes nothing, not even the template.
+    if (!createTemplate) {
+      throw new CliError(`Config file not found: ${CONFIG_FILENAME}. Nothing was written.`);
+    }
     // The template is written as is: creating it never needs a formatter.
     fs.writeFileSync(filePath, !isDev() ? production : development);
 

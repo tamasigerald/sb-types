@@ -83,6 +83,8 @@ export type ProgramOptions = {
    * @default "./.env"
    * */
   envPath: string;
+  /** Write nothing; fail when an output file is missing or outdated */
+  check?: boolean;
   /** Shortcut for `--format prettier`
    * @default false
    */
