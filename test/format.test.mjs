@@ -42,8 +42,6 @@ describe("formatters", () => {
       options
     );
 
-  const withoutTime = (text) => text.replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/, "<time>");
-
   const read = (dir, file) => fs.readFileSync(path.join(dir, file), "utf8");
 
   const assertUntouched = (dir) => {
@@ -87,7 +85,7 @@ describe("formatters", () => {
       assert.equal((await runCli(short, ["-p"])).code, 0);
 
       for (const file of ["types/sb-types.ts", "types/sizes.ts"]) {
-        assert.equal(withoutTime(read(short, file)), withoutTime(read(long, file)));
+        assert.equal(read(short, file), read(long, file));
       }
     });
 
@@ -104,6 +102,15 @@ describe("formatters", () => {
 
       assert.equal(result.code, 0, result.stderr);
       assert.match(read(dir, "types/sb-types.ts"), /export type Colors = "blue" \| "green" \| "red"\n/);
+    });
+
+    test("the project's .editorconfig is used", async () => {
+      const dir = project({ ".editorconfig": "root = true\n\n[*]\nmax_line_length = 20\n" });
+
+      const result = await runCli(dir, ["--format", "prettier"]);
+
+      assert.equal(result.code, 0, result.stderr);
+      assert.match(read(dir, "types/sb-types.ts"), /export type Colors =\n\s+\| "blue"\n\s+\| "green"\n\s+\| "red";\n/);
     });
 
     test("settings for the output path apply", async () => {

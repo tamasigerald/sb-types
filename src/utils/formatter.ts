@@ -54,8 +54,9 @@ const loadPrettier = (): Formatter => {
   return {
     name: "prettier",
     format: async (code, filePath) => {
-      // The settings that apply to the output file, as for any other file of the project.
-      const config = await prettier.resolveConfig(filePath);
+      // The settings that apply to the output file, as for any other file of the project. Prettier's
+      // own command reads `.editorconfig` too, so this does as well.
+      const config = await prettier.resolveConfig(filePath, { editorconfig: true });
       const options: Options = config
         ? { ...config, parser: "typescript", filepath: filePath }
         : DEFAULT_PRETTIER_CONFIG;
