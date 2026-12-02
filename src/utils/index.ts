@@ -5,3 +5,4 @@ export * from "./get-lib-data";
 export * from "./is-dev";
 export * from "./logger";
 export * from "./prettier";
+export * from "./request";

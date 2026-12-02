@@ -1,5 +1,6 @@
 import { DatasourceResponse } from "@/types";
 import { CliError } from "./errors";
+import { request } from "./request";
 
 export const parseDatasourceResponse = (
   response: DatasourceResponse,
@@ -19,10 +20,11 @@ export const parseDatasourceResponse = (
 
 type Options = {
   datasource: string;
-  per_page?: number;
-  page?: number;
   cv: string;
 };
+
+/** The most entries Storyblok returns per page. */
+const PER_PAGE = 1000;
 
 const isDatasourceResponse = (body: unknown): body is DatasourceResponse =>
   typeof body === "object" &&
@@ -44,38 +46,38 @@ const networkReason = (error: unknown) => {
   return cause?.code || cause?.message || (error as Error)?.message || "unknown error";
 };
 
-export const fetchStoryblokDatasource = async (
+/** The `total` header: how many entries there are across all pages. */
+const parseTotal = (header: string | null) => {
+  const total = /^\d+$/.test(header ?? "") ? Number(header) : NaN;
+  return Number.isSafeInteger(total) ? total : null;
+};
+
+const fetchPage = async (
   endpoint: string,
   token: string,
-  options: Options
-): Promise<DatasourceResponse> => {
-  const fail = (reason: string) =>
-    new CliError(`Datasource "${options.datasource}": ${reason}`);
+  { datasource, cv }: Options,
+  page: number,
+  fail: (reason: string) => CliError
+) => {
+  const params = new URLSearchParams({
+    token,
+    datasource,
+    per_page: String(PER_PAGE),
+    page: String(page),
+    cv,
+  });
 
-  const params = new URLSearchParams();
-  params.append("token", token);
-  params.append("datasource", options.datasource);
-
-  params.append("per_page", options?.per_page?.toString() || "250");
-
-  params.append("cv", options.cv || new Date().toISOString());
-
-  if (options.page) {
-    params.append("page", options.page.toString());
-  }
-
-  let response: Response;
-  let text = "";
-  try {
-    response = await fetch(`${endpoint}/datasource_entries?${params.toString()}`);
-    // Reading the body can fail too, such as a connection that drops after the headers.
-    if (response.ok) text = await response.text();
-  } catch (error) {
+  const { response, text, retries } = await request(
+    `${endpoint}/datasource_entries?${params.toString()}`
+  ).catch((error) => {
     throw fail(`request failed (${networkReason(error)})`);
-  }
+  });
 
   if (!response.ok) {
-    const hint = HTTP_HINTS[response.status];
+    const hint =
+      response.status === 429
+        ? `still rate limited after ${retries} retries`
+        : HTTP_HINTS[response.status];
     throw fail(
       `HTTP ${response.status}${response.statusText ? ` ${response.statusText}` : ""}${
         hint ? `, ${hint}` : ""
@@ -94,5 +96,40 @@ export const fetchStoryblokDatasource = async (
     throw fail("unexpected response shape, expected a `datasource_entries` list of entries with a `name`");
   }
 
-  return body;
+  const total = parseTotal(response.headers.get("total"));
+  if (total === null) {
+    throw fail("the response has a missing or invalid `total` header");
+  }
+
+  return { entries: body.datasource_entries, total };
+};
+
+/** Fetches every page of a datasource, all with the same `cv`. */
+export const fetchStoryblokDatasource = async (
+  endpoint: string,
+  token: string,
+  options: Options
+): Promise<DatasourceResponse> => {
+  const fail = (reason: string) =>
+    new CliError(`Datasource "${options.datasource}": ${reason}`);
+
+  const entries: DatasourceResponse["datasource_entries"] = [];
+  let total: number | undefined;
+
+  for (let page = 1; total === undefined || entries.length < total; page++) {
+    const result = await fetchPage(endpoint, token, options, page, fail);
+    total ??= result.total;
+    entries.push(...result.entries);
+
+    // Incomplete types must never be written, so anything that does not add up stops the run.
+    if (result.total !== total) {
+      throw fail(`the number of entries changed from ${total} to ${result.total} while fetching`);
+    }
+    const expected = Math.min(page * PER_PAGE, total);
+    if (entries.length !== expected) {
+      throw fail(`expected ${expected} of ${total} entries after page ${page}, but got ${entries.length}`);
+    }
+  }
+
+  return { datasource_entries: entries };
 };
