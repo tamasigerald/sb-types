@@ -30,12 +30,16 @@ type OutputFile = {
 const realPathOrSelf = (target: string, displayPath: string): string => {
   try {
     return fs.realpathSync.native(target);
-  } catch {
+  } catch (error) {
     const parent = path.dirname(target);
     const name = path.basename(target);
-    // A `..` after a folder that is missing cannot be followed: the system would refuse it.
+    // A `..` after a folder the system cannot follow stops the run, with the real reason.
     if (name === "..") {
-      throw new CliError(`Could not write ${displayPath}: a link goes up from a folder that does not exist`);
+      const reason =
+        (error as NodeJS.ErrnoException).code === "ENOENT"
+          ? "a link goes up from a folder that does not exist"
+          : (error as Error).message;
+      throw new CliError(`Could not write ${displayPath}: ${reason}`);
     }
     return parent === target ? target : path.join(realPathOrSelf(parent, displayPath), name);
   }

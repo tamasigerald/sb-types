@@ -571,6 +571,20 @@ describe("write stage", () => {
     assert.equal(fs.existsSync(path.join(dir, "x.ts")), false, "nothing written at the textual path");
   });
 
+  test("a link that goes up from a folder that cannot be followed shows the real reason", async () => {
+    const dir = await linkedProject();
+    fs.mkdirSync(path.join(dir, "types"));
+    fs.symlinkSync("ld", path.join(dir, "ld"));
+    fs.symlinkSync("../ld/../x.ts", path.join(dir, "types/sb-types.ts"));
+
+    const result = await runCli(dir);
+
+    assert.equal(result.code, 1, result.stdout + result.stderr);
+    assert.match(result.stderr, /types\/sb-types\.ts: ELOOP/);
+    assert.doesNotMatch(result.stderr, /does not exist/);
+    assert.equal(fs.existsSync(path.join(dir, "x.ts")), false, "nothing written at the textual path");
+  });
+
   test("links that loop stop the run without changing anything", async () => {
     const dir = await linkedProject();
     fs.mkdirSync(path.join(dir, "types"));
