@@ -7,3 +7,5 @@ types
 .env*
 AGENTS.md
 docs
+.github
+test
