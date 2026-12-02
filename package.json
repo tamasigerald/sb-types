@@ -12,6 +12,7 @@
   "scripts": {
     "build": "rm -rf ./dist && ENV=prod tsup",
     "build:dev": "rm -rf ./dist && ENV=dev tsup",
+    "test": "npm run build && node --test \"test/**/*.test.mjs\"",
     "type-check": "tsc -p tsconfig.json --pretty --noEmit"
   },
   "author": {
