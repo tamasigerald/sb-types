@@ -77,7 +77,7 @@ module.exports = {
 };
 ```
 
-`ConfigOptions` can be imported from the installed package, as in the example above. It works with `moduleResolution` set to `bundler` or `nodenext`. With `module: node16`, TypeScript rejects the import from a CommonJS file (`TS1541` for `import type`, `TS1542` for the `import("sb-types")` type in the example), because sb-types is an ES module.
+`ConfigOptions` can be imported from the installed package, as in the example above. It works with `module: node20` or `nodenext`, or with `moduleResolution: bundler`. With `module: node16` or `node18`, TypeScript rejects the import from a CommonJS file (`TS1541` for `import type`, `TS1542` for the `import("sb-types")` type in the example), because sb-types is an ES module.
 
 A missing or empty token is reported as a missing API config, so `?? ""` only keeps the type check happy under `strict`.
 

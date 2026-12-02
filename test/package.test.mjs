@@ -93,7 +93,7 @@ describe("package", () => {
       { install: [] }
     );
     // The command the way `npx sb-types` runs it: the link npm made in `.bin`, which needs the
-    // shebang line and the executable bit of the built file.
+    // shebang line of the built file.
     const bin = path.join(installed, "node_modules", ".bin", "sb-types");
 
     const result = await new Promise((resolve) => {
@@ -109,8 +109,8 @@ describe("package", () => {
     assert.match(fs.readFileSync(path.join(dir, "types/sb-types.ts"), "utf8"), /export type Colors = ?\s*'blue' \| 'red';/);
   });
 
-  // `module: node16` is left out on purpose: it rejects a type import of this ES module from a
-  // CommonJS file (TS1541), which the README states.
+  // `module: node16` and `module: node18` are left out on purpose: they reject a type import of this
+  // ES module from a CommonJS file (TS1541), which the README states.
   for (const [name, flags] of [
     ["moduleResolution bundler", ["--module", "esnext", "--moduleResolution", "bundler"]],
     ["module nodenext", ["--module", "nodenext"]],
