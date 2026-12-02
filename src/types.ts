@@ -83,8 +83,12 @@ export type ProgramOptions = {
    * @default "./.env"
    * */
   envPath: string;
-  /** Run prettier on generated files
+  /** Write nothing; fail when an output file is missing or outdated */
+  check?: boolean;
+  /** Shortcut for `--format prettier`
    * @default false
    */
   prettier: boolean;
+  /** Formatter for the generated files: `prettier` or `biome`. Without it nothing is formatted. */
+  format?: string;
 };

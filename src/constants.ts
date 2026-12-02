@@ -1,4 +1,5 @@
-import prettier from "prettier";
+import type { Options } from "prettier";
+
 import { ConfigOptions } from "@/types";
 
 export const CONFIG_FILENAME = "sb-types.config.cjs";
@@ -22,4 +23,4 @@ export const DEFAULT_PRETTIER_CONFIG = {
   singleQuote: true,
   trailingComma: "es5",
   printWidth: 80,
-} satisfies prettier.Options;
+} satisfies Options;

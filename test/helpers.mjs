@@ -124,13 +124,23 @@ export const removeProjects = () => {
   for (const dir of projects.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
 };
 
-/** Creates a temporary project folder holding the given files. */
-export const createProject = (files) => {
+/** Installed formatter packages, as folders of node_modules, that a test project can link. */
+const FORMATTER_PACKAGES = ["prettier", "@biomejs"];
+
+/**
+ * Creates a temporary project folder holding the given files. Like a consumer project, it has
+ * the formatters installed (linked from this repo's node_modules); `install` picks which.
+ */
+export const createProject = (files, { install = FORMATTER_PACKAGES } = {}) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sb-types-test-"));
   projects.push(dir);
   for (const [name, content] of Object.entries(files)) {
     fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
     fs.writeFileSync(path.join(dir, name), content);
+  }
+  for (const name of install) {
+    fs.mkdirSync(path.join(dir, "node_modules"), { recursive: true });
+    fs.symlinkSync(path.join(root, "node_modules", name), path.join(dir, "node_modules", name));
   }
   return dir;
 };

@@ -19,7 +19,15 @@ export const initProgram = async () => {
       "-e, --env-path <path>",
       "env file to load variables from (-env also works); defaults to .env, which may be missing",
     )
-    .option("-p, --prettier", "format the output file with prettier");
+    .option(
+      "--check",
+      "write nothing; exit with code 1 and list the output files that are missing or outdated (use the same formatter option as when generating)"
+    )
+    .option("-p, --prettier", "shortcut for --format prettier")
+    .option(
+      "--format <formatter>",
+      "format the output files with the prettier or biome installed in your project (prettier, biome); without it nothing is formatted"
+    );
 
   // Commander 13+ rejects multi-letter short flags, so keep the old
   // `-env <path>` form working by mapping it to `--env-path`.
