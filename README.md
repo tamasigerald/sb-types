@@ -123,6 +123,20 @@ The loader is Node's own (`process.loadEnvFile`). If your config file imports `d
 
 `--format prettier` uses the Prettier of your project, with the settings that apply to the output file. `--format biome` runs the Biome of your project on the output through standard input, with the settings that apply to the output file. If the formatter is not installed or fails, the command stops before any file is written.
 
+#### Keeping the output out of Biome
+
+Generated files are often excluded from Biome. Do it through your VCS ignore file:
+
+```json
+{
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true }
+}
+```
+
+With the output path in `.gitignore` (for example `types`), Biome ignores it from the first run on, whether or not the file exists yet. The output stays unformatted, and every run and `--check` give the same result.
+
+Do not exclude the output with `files.includes` (for example `"includes": ["**", "!types"]`). Biome applies those rules only to a file that already exists, so the first run, when the output file is missing, formats it. Later runs find the file, treat it as ignored and write it unformatted. The output changes between the first and the second run, and `--check` after a first run reports the file as outdated.
+
 ### Checking in CI
 
 ```sh
