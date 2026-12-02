@@ -22,13 +22,22 @@ type OutputFile = {
   datasources: { name: string; data: string }[];
 };
 
-/** `realpath` of the deepest folder that exists, with the missing rest appended as is. */
-const realPathOrSelf = (target: string): string => {
+/**
+ * `realpath` of the deepest folder that exists, with the missing rest appended as is.
+ * `native` hands the path to the system as written: the system follows a link before a
+ * following `..`, while the plain version would drop `link/..` as text first.
+ */
+const realPathOrSelf = (target: string, displayPath: string): string => {
   try {
-    return fs.realpathSync(target);
+    return fs.realpathSync.native(target);
   } catch {
     const parent = path.dirname(target);
-    return parent === target ? target : path.join(realPathOrSelf(parent), path.basename(target));
+    const name = path.basename(target);
+    // A `..` after a folder that is missing cannot be followed: the system would refuse it.
+    if (name === "..") {
+      throw new CliError(`Could not write ${displayPath}: a link goes up from a folder that does not exist`);
+    }
+    return parent === target ? target : path.join(realPathOrSelf(parent, displayPath), name);
   }
 };
 
@@ -41,14 +50,15 @@ const MAX_LINKS = 40;
 const realTarget = (displayPath: string, filePath: string) => {
   let current = filePath;
   for (let hops = 0; hops < MAX_LINKS; hops++) {
-    const candidate = path.join(realPathOrSelf(path.dirname(current)), path.basename(current));
+    const candidate = path.join(realPathOrSelf(path.dirname(current), displayPath), path.basename(current));
     let link: string;
     try {
       link = fs.readlinkSync(candidate);
     } catch {
       return candidate; // not a link, or missing
     }
-    current = path.resolve(path.dirname(candidate), link);
+    // Joined with "/" and not normalized: a `..` after a linked folder must reach the system as is.
+    current = path.isAbsolute(link) ? link : `${path.dirname(candidate)}/${link}`;
   }
   throw new CliError(`Could not write ${displayPath}: too many levels of links`);
 };

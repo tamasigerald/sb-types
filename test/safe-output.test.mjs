@@ -532,6 +532,45 @@ describe("write stage", () => {
     assert.match(read(dir, "real/sb-types.ts"), /export type Colors =/);
   });
 
+  test("a link that goes through a linked folder and back up reaches the real file", async () => {
+    const dir = await linkedProject({ "real/sub/keep.txt": "x", "real/x.ts": OLD });
+    fs.mkdirSync(path.join(dir, "types"));
+    fs.symlinkSync("real/sub", path.join(dir, "ld"));
+    fs.symlinkSync("../ld/../x.ts", path.join(dir, "types/sb-types.ts"));
+
+    const result = await runCli(dir);
+
+    assert.equal(result.code, 0, result.stdout + result.stderr);
+    assert.ok(fs.lstatSync(path.join(dir, "types/sb-types.ts")).isSymbolicLink(), "still a link");
+    assert.match(read(dir, "real/x.ts"), /export type Colors =/);
+    assert.equal(fs.existsSync(path.join(dir, "x.ts")), false, "no file at the textual path");
+  });
+
+  test("a linked folder and back up works when the target does not exist yet", async () => {
+    const dir = await linkedProject({ "real/sub/keep.txt": "x" });
+    fs.mkdirSync(path.join(dir, "types"));
+    fs.symlinkSync("real/sub", path.join(dir, "ld"));
+    fs.symlinkSync("../ld/../new/x.ts", path.join(dir, "types/sb-types.ts"));
+    fs.mkdirSync(path.join(dir, "real/new"));
+
+    const result = await runCli(dir);
+
+    assert.equal(result.code, 0, result.stdout + result.stderr);
+    assert.match(read(dir, "real/new/x.ts"), /export type Colors =/);
+  });
+
+  test("a link that goes up from a missing folder stops the run", async () => {
+    const dir = await linkedProject();
+    fs.mkdirSync(path.join(dir, "types"));
+    fs.symlinkSync("../nothere/../x.ts", path.join(dir, "types/sb-types.ts"));
+
+    const result = await runCli(dir);
+
+    assert.equal(result.code, 1, result.stdout + result.stderr);
+    assert.match(result.stderr, /types\/sb-types\.ts: a link goes up from a folder that does not exist/);
+    assert.equal(fs.existsSync(path.join(dir, "x.ts")), false, "nothing written at the textual path");
+  });
+
   test("links that loop stop the run without changing anything", async () => {
     const dir = await linkedProject();
     fs.mkdirSync(path.join(dir, "types"));
