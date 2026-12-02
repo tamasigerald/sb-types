@@ -12,7 +12,7 @@ await initProgram();
 
 const envPath = getProgramOptions().envPath || ".env";
 
-dotenv.config({ path: envPath });
+dotenv.config({ path: envPath, quiet: true });
 
 const isDev = process.env.NODE_ENV === "development";
 
