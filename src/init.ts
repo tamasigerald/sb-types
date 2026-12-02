@@ -22,18 +22,35 @@ type OutputFile = {
   datasources: { name: string; data: string }[];
 };
 
-/** The file a path finally points to, following links, even a link whose target does not exist yet. */
-const realTarget = (filePath: string) => {
+/** `realpath` of the deepest folder that exists, with the missing rest appended as is. */
+const realPathOrSelf = (target: string): string => {
   try {
-    return fs.realpathSync(filePath);
+    return fs.realpathSync(target);
   } catch {
-    try {
-      // A dangling link: stay on the link's target instead of replacing the link.
-      return path.resolve(path.dirname(filePath), fs.readlinkSync(filePath));
-    } catch {
-      return filePath;
-    }
+    const parent = path.dirname(target);
+    return parent === target ? target : path.join(realPathOrSelf(parent), path.basename(target));
   }
+};
+
+const MAX_LINKS = 40;
+
+/**
+ * The file a path finally points to: every link in the chain is followed, even one whose
+ * target does not exist yet, so the link stays and the file it points to is the one written.
+ */
+const realTarget = (displayPath: string, filePath: string) => {
+  let current = filePath;
+  for (let hops = 0; hops < MAX_LINKS; hops++) {
+    const candidate = path.join(realPathOrSelf(path.dirname(current)), path.basename(current));
+    let link: string;
+    try {
+      link = fs.readlinkSync(candidate);
+    } catch {
+      return candidate; // not a link, or missing
+    }
+    current = path.resolve(path.dirname(candidate), link);
+  }
+  throw new CliError(`Could not write ${displayPath}: too many levels of links`);
 };
 
 const statFile = (filePath: string) => {
@@ -56,8 +73,7 @@ const writeFiles = (files: { displayPath: string; filePath: string; content: str
   try {
     for (const { displayPath, content, ...file } of files) {
       fs.mkdirSync(path.dirname(file.filePath), { recursive: true });
-      // Write through a link, so the file it points to changes and the link stays.
-      const filePath = realTarget(file.filePath);
+      const { filePath } = file;
       const existing = statFile(filePath);
       if (existing) {
         try {
@@ -153,7 +169,8 @@ export const init = async () => {
     const fileName = datasource.outputFile || path.basename(fullPath);
     const displayPath = `${path.dirname(fullPath)}/${fileName}`;
     // path.join, not resolve: an absolute outputPath has always landed under the current folder.
-    const filePath = path.join(process.cwd(), displayPath);
+    // Links are followed before grouping: outputs that end in the same file become one.
+    const filePath = realTarget(displayPath, path.join(process.cwd(), displayPath));
 
     const entry = { name: datasource.name, data: parseDatasourceResponse(result.value, datasource.name) };
     const output = outputs.get(filePath);
