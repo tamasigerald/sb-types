@@ -218,6 +218,53 @@ describe("formatters", () => {
       await assertCompiles(dir);
     });
 
+    describe("ignoring the output path", () => {
+      const unformatted = /\n {8}\/\/ Datasource: colors/;
+      const withoutOutput = (files) => {
+        const dir = project(files);
+        fs.rmSync(path.join(dir, "types"), { recursive: true });
+        return dir;
+      };
+
+      // Known difference, documented in the README: Biome applies `files.includes` only to a file
+      // that exists, so the first run formats the output and later runs leave it unformatted.
+      test("files.includes ignores the output only once it exists, and --check then reports it outdated", async () => {
+        const dir = withoutOutput({ "biome.json": JSON.stringify({ files: { includes: ["**", "!types"] } }) });
+
+        assert.equal((await runCli(dir, ["--format", "biome"])).code, 0);
+        const first = read(dir, "types/sb-types.ts");
+        assert.doesNotMatch(first, unformatted);
+
+        assert.equal((await runCli(dir, ["--format", "biome"])).code, 0);
+        const second = read(dir, "types/sb-types.ts");
+        assert.match(second, unformatted);
+        assert.notEqual(second, first);
+
+        fs.writeFileSync(path.join(dir, "types/sb-types.ts"), first);
+        const check = await runCli(dir, ["--check", "--format", "biome"]);
+        assert.equal(check.code, 1);
+        assert.match(check.stderr, /types\/sb-types\.ts \(outdated\)/);
+      });
+
+      test("the VCS ignore file ignores the output from the first run, so the result is stable", async () => {
+        const dir = withoutOutput({
+          ".gitignore": "types\n",
+          "biome.json": JSON.stringify({ vcs: { enabled: true, clientKind: "git", useIgnoreFile: true } }),
+        });
+
+        assert.equal((await runCli(dir, ["--format", "biome"])).code, 0);
+        const first = read(dir, "types/sb-types.ts");
+        assert.match(first, unformatted);
+
+        assert.equal((await runCli(dir, ["--format", "biome"])).code, 0);
+        assert.equal(read(dir, "types/sb-types.ts"), first);
+
+        const check = await runCli(dir, ["--check", "--format", "biome"]);
+        assert.equal(check.code, 0, check.stderr);
+        await assertCompiles(dir);
+      });
+    });
+
     test("a failing Biome gives a clear error and changes no file", async () => {
       const dir = project({ "biome.json": JSON.stringify({ formatter: { indentWidth: "wide" } }) });
 
