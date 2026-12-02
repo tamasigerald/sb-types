@@ -1,12 +1,10 @@
 export type DatasourceResponse = {
-  datasource_entries: [
-    {
-      id: number;
-      name: string;
-      value: string;
-      dimension_value: null | string;
-    }
-  ];
+  datasource_entries: {
+    id: number;
+    name: string;
+    value: string;
+    dimension_value: null | string;
+  }[];
 };
 
 export type ConfigDatasource = {
@@ -19,8 +17,9 @@ export type ConfigDatasource = {
    * @default the file name of `outputPath`
    */
   outputFile?: string;
-  /** Number of items to fetch
-   * @default 250
+  /**
+   * Accepted for compatibility only: every entry is always fetched.
+   * @deprecated Ignored
    */
   amount?: number;
 };
@@ -43,7 +42,6 @@ export type ConfigOptions = {
    * {
    * name: "global-translations",
    * outputFile: "global-translations.ts",
-   * amount: 250,
    * },
    */
   datasources: ConfigDatasource[];
