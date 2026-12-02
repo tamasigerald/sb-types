@@ -1,5 +1,5 @@
 type Logger = {
-  info: (message: any, colored?: boolean) => void;
+  info: (message: any) => void;
   error: (message: any) => void;
   warn: (message: any) => void;
   success: (message: any) => void;
