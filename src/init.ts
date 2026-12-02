@@ -4,11 +4,14 @@ import path from "node:path";
 import { DEFAULT_OUTPUT_PATH } from "@/constants";
 import {
   CliError,
+  assertUniqueTypeNames,
   checkConfigFile,
   formatError,
   fetchStoryblokDatasource,
   getName,
   getProgramOptions,
+  getTypeName,
+  getUse,
   parseDatasourceResponse,
   prettierFormat,
   registerSecret,
@@ -19,7 +22,7 @@ type OutputFile = {
   displayPath: string;
   /** Absolute path */
   filePath: string;
-  datasources: { name: string; data: string }[];
+  datasources: { name: string; typeName: string; data: string }[];
 };
 
 /**
@@ -150,6 +153,10 @@ export const init = async () => {
     );
   }
 
+  // Invalid or reserved type names are known without a request: fail before fetching.
+  const typeNames = config.datasources.map(getTypeName);
+  const uses = config.datasources.map(getUse);
+
   logger.info("Fetching datasources...");
 
   // 1. Fetch every datasource. Any failure stops the run before a file is touched.
@@ -185,11 +192,17 @@ export const init = async () => {
     // Links are followed before grouping: outputs that end in the same file become one.
     const filePath = realTarget(displayPath, path.join(process.cwd(), displayPath));
 
-    const entry = { name: datasource.name, data: parseDatasourceResponse(result.value, datasource.name) };
+    const typeName = typeNames[index];
+    const data = parseDatasourceResponse(result.value, { name: datasource.name, typeName, use: uses[index] });
+    const entry = { name: datasource.name, typeName, data };
     const output = outputs.get(filePath);
     if (output) output.datasources.push(entry);
     else outputs.set(filePath, { displayPath, filePath, datasources: [entry] });
   });
+
+  for (const { displayPath, datasources } of outputs.values()) {
+    assertUniqueTypeNames(datasources, displayPath);
+  }
 
   // 3. Format everything before writing anything.
   const files = await Promise.all(

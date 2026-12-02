@@ -12,13 +12,16 @@ export const TSC = path.join(root, "node_modules", "typescript", "bin", "tsc");
 
 /**
  * Starts a fake Storyblok CDN. `datasources` maps a datasource name to entry names.
- * `respond(datasourceName, params)` may return `{ status, body, headers }` to replace the normal
+ * It also answers `/datasources`, the space's datasource list (every key of `datasources`, or the
+ * `list` option: names, in order). With `unknownIsEmpty`, an unknown datasource has no entries
+ * instead of a 404.
+ * `respond(datasourceName, params, path)` may return `{ status, body, headers }` to replace the normal
  * answer, `{ headers }` to add to it (a `null` header is left out), or `{ dropAfterHeaders: true }`
  * to cut the connection.
  * `delay` is how long each answer takes, in milliseconds. A normal answer sends its headers first,
  * and its body takes as long again.
  */
-export const startFakeStoryblok = async (datasources, { respond, delay = 0 } = {}) => {
+export const startFakeStoryblok = async (datasources, { respond, delay = 0, list, unknownIsEmpty = false } = {}) => {
   const requests = [];
   let running = 0;
   let maxRunning = 0;
@@ -37,7 +40,7 @@ export const startFakeStoryblok = async (datasources, { respond, delay = 0 } = {
     };
     await wait();
 
-    const custom = respond?.(url.searchParams.get("datasource"), params);
+    const custom = respond?.(url.searchParams.get("datasource"), params, url.pathname);
     if (custom?.dropAfterHeaders) {
       running--;
       // Promise more bytes than are sent, then cut the connection.
@@ -51,7 +54,29 @@ export const startFakeStoryblok = async (datasources, { respond, delay = 0 } = {
       return finish(custom.body);
     }
 
-    const entries = datasources[url.searchParams.get("datasource")];
+    if (url.pathname === "/datasources") {
+      const names = list ?? Object.keys(datasources);
+      const perPage = Math.min(Number(params.per_page ?? 25), 1000);
+      const start = (Number(params.page ?? 1) - 1) * perPage;
+      const headers = { total: names.length, "per-page": perPage, ...custom?.headers };
+      res.writeHead(200, {
+        "content-type": "application/json",
+        ...Object.fromEntries(Object.entries(headers).filter(([, value]) => value !== null)),
+      });
+      return finish(
+        JSON.stringify({
+          datasources: names.slice(start, start + perPage).map((name, i) => ({
+            id: start + i + 1,
+            name: `Display ${name}`,
+            slug: name,
+            dimensions: [],
+          })),
+          cv: 1,
+        })
+      );
+    }
+
+    const entries = datasources[url.searchParams.get("datasource")] ?? (unknownIsEmpty ? [] : undefined);
     if (url.pathname !== "/datasource_entries" || !entries) {
       res.writeHead(404, { "content-type": "application/json" });
       return finish(JSON.stringify({ error: "not found" }));
@@ -74,7 +99,7 @@ export const startFakeStoryblok = async (datasources, { respond, delay = 0 } = {
           id: start + i + 1,
           name,
           value: name.toLowerCase(),
-          dimension_value: null,
+          dimension_value: `dimension-${name}`,
         })),
       })
     );
