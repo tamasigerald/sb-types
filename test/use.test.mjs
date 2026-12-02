@@ -14,8 +14,8 @@ after(async () => {
   removeProjects();
 });
 
-const setup = async (datasources, configured) => {
-  const server = await startFakeStoryblok(datasources);
+const setup = async (datasources, configured, options) => {
+  const server = await startFakeStoryblok(datasources, options);
   servers.push(server);
   const dir = createProject({
     "sb-types.config.cjs": configFile({ endpoint: server.endpoint, token: TOKEN, datasources: configured }),
@@ -65,6 +65,17 @@ describe("use", { concurrency: true }, () => {
     const result = await runCli(dir);
     assert.equal(result.code, 0, result.stderr);
     assert.match(output(dir), /export type Quotes = 'a' \| 'b\\\\x' \| 'it\\'s';/);
+  });
+
+  test("an entry without the chosen text is reported with the datasource name", async () => {
+    const body = '{"datasource_entries":[{"id":1,"name":"Red","value":null}]}';
+    const { dir } = await setup({ colors: ["Red"] }, [{ name: "colors", use: "value" }], {
+      respond: (_name, _params, path) => (path === "/datasource_entries" ? { status: 200, body, headers: { total: 1 } } : undefined),
+    });
+    const result = await runCli(dir);
+    assert.equal(result.code, 1);
+    assert.match(result.stderr, /Datasource "colors".*no `value` text/);
+    assert.equal(output(dir), OLD);
   });
 
   test("an invalid use exits with 1, names the datasource and keeps the output", async () => {

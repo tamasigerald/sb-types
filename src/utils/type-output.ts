@@ -1,5 +1,5 @@
 import { CliError } from "./errors";
-import type { ConfigDatasource, DatasourceResponse } from "@/types";
+import type { ConfigDatasource, DatasourceResponse, DatasourceUse } from "@/types";
 
 const ESCAPES: Record<string, string> = {
   "\\": "\\\\",
@@ -25,7 +25,7 @@ export const toStringLiteral = (text: string) =>
 /** Words that cannot be the name of a type alias: reserved words and built-in type names. */
 const RESERVED_TYPE_NAMES = new Set(
   (
-    "any asserts bigint boolean break case catch class const continue debugger default delete do else " +
+    "any as asserts bigint boolean break case catch class const continue debugger default delete do else " +
     "enum export extends false finally for function if implements import in instanceof interface let " +
     "never new null number object package private protected public return static string super switch " +
     "symbol this throw true try typeof undefined unknown var void while with yield await"
@@ -80,7 +80,7 @@ export const assertUniqueTypeNames = (
 };
 
 /** What a datasource type holds: entry names (the default) or entry values. */
-export const getUse = ({ name, use }: ConfigDatasource): "name" | "value" => {
+export const getUse = ({ name, use }: ConfigDatasource): DatasourceUse => {
   if (use === undefined) return "name";
   if (use !== "name" && use !== "value") {
     throw new CliError(
@@ -93,10 +93,15 @@ export const getUse = ({ name, use }: ConfigDatasource): "name" | "value" => {
 /** The type of one datasource: the entry names or values without duplicates, sorted, or `never` when there are none. */
 export const parseDatasourceResponse = (
   response: DatasourceResponse,
-  typeName: string,
-  use: "name" | "value" = "name"
+  { name, typeName, use }: { name: string; typeName: string; use: DatasourceUse }
 ) => {
-  const names = [...new Set(response.datasource_entries.map((entry) => entry[use]))].sort();
+  const texts = response.datasource_entries.map((entry) => {
+    if (typeof entry[use] !== "string") {
+      throw new CliError(`Datasource "${name}": an entry has no \`${use}\` text, so it cannot go into the type.`);
+    }
+    return entry[use];
+  });
+  const names = [...new Set(texts)].sort();
   return `\nexport type ${typeName} = ${
     names.length ? names.map(toStringLiteral).join(" | ") : "never"
   };`;

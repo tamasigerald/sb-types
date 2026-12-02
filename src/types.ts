@@ -11,6 +11,9 @@ export type DatasourceListResponse = {
   datasources: { id: number; name: string; slug: string }[];
 };
 
+/** What a datasource type holds: the entry names or the entry values. */
+export type DatasourceUse = "name" | "value";
+
 export type ConfigDatasource = {
   /** Storyblok datasource name (the slug, such as `global-translations`) */
   name: string;
@@ -24,7 +27,7 @@ export type ConfigDatasource = {
    * Whether the type holds the entry names or the entry values (the base `value`, not `dimension_value`).
    * @default "name"
    */
-  use?: "name" | "value";
+  use?: DatasourceUse;
   /**
    * Output file name, relative to the folder of `outputPath`
    * (`outputPath: "./types/sb-types.ts"` and `outputFile: "colors.ts"` write `./types/colors.ts`).

@@ -193,7 +193,8 @@ export const init = async () => {
     const filePath = realTarget(displayPath, path.join(process.cwd(), displayPath));
 
     const typeName = typeNames[index];
-    const entry = { name: datasource.name, typeName, data: parseDatasourceResponse(result.value, typeName, uses[index]) };
+    const data = parseDatasourceResponse(result.value, { name: datasource.name, typeName, use: uses[index] });
+    const entry = { name: datasource.name, typeName, data };
     const output = outputs.get(filePath);
     if (output) output.datasources.push(entry);
     else outputs.set(filePath, { displayPath, filePath, datasources: [entry] });

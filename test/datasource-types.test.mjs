@@ -177,15 +177,12 @@ describe("unknown datasource", { concurrency: true }, () => {
     assert.equal(server.requests.filter(({ path }) => path === "/datasources").length, 1);
   });
 
-  test("the name of a datasource in the list is accepted too", async () => {
+  test("the display name of a datasource in the list is not accepted", async () => {
     const { dir } = await setup({ "Display empty": [] }, { list: ["empty"] }, [
       { name: "Display empty", typeName: "Empty" },
     ]);
 
-    const result = await runCli(dir);
-
-    assert.equal(result.code, 0, result.stderr);
-    assert.match(output(dir), /export type Empty = never;/);
+    assertFailure(dir, await runCli(dir), /"Display empty".*does not exist in this space/);
   });
 
   test("an unknown name that Storyblok answers with an empty list is an error", async () => {
@@ -327,6 +324,7 @@ describe("type names", { concurrency: true }, () => {
   for (const [name, typeName] of [
     ["colors", "string"],
     ["colors", "any"],
+    ["colors", "as"],
     ["colors", "class"],
     ["colors", "never"],
     ["colors", "undefined"],

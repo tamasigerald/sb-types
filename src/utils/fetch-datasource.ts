@@ -122,11 +122,11 @@ const assertDatasourceExists = async (
       { per_page: String(PER_PAGE), page: String(page) },
       isDatasourceListResponse,
       "a `datasources` list of items with a `name` and a `slug`",
-      (reason) => lookupFailed(reason)
+      lookupFailed
     );
 
-    // Storyblok takes the slug as the `datasource` of the entries; the name is accepted too.
-    if (body.datasources.some((item) => item.slug === datasource || item.name === datasource)) {
+    // The entries request takes the slug as `datasource`, so only the slug proves the entries were for this datasource.
+    if (body.datasources.some((item) => item.slug === datasource)) {
       return;
     }
 
