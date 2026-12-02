@@ -33,17 +33,16 @@ describe("package", () => {
     );
     packed = JSON.parse(output)[0];
 
-    // A clean project: the packed package is unpacked into its node_modules, next to nothing but
-    // the dependencies the package itself lists. A removed package would fail to load.
+    // A clean project outside the repo: the tarball is installed like a consumer would, so npm
+    // fetches the dependencies the package lists and nothing else. A removed package would fail to load.
     installed = path.join(work, "project");
-    const target = path.join(installed, "node_modules", "sb-types");
-    fs.mkdirSync(target, { recursive: true });
-    await run("tar", ["-xzf", path.join(work, packed.filename), "-C", target, "--strip-components=1"], work);
-
-    const manifest = JSON.parse(fs.readFileSync(path.join(target, "package.json"), "utf8"));
-    for (const name of Object.keys(manifest.dependencies ?? {})) {
-      fs.symlinkSync(path.join(root, "node_modules", name), path.join(installed, "node_modules", name));
-    }
+    fs.mkdirSync(installed);
+    fs.writeFileSync(path.join(installed, "package.json"), JSON.stringify({ name: "clean-project", private: true }));
+    await run(
+      "npm",
+      ["install", "--ignore-scripts", "--no-audit", "--no-fund", path.join(work, packed.filename)],
+      installed
+    );
 
     server = await startFakeStoryblok({ colors: ["red", "blue"] });
   });
@@ -63,6 +62,18 @@ describe("package", () => {
     assert.ok(files.includes("dist/index.d.ts"));
     for (const file of files) {
       assert.match(file, /^(dist\/[^/]+\.(js|d\.ts)|package\.json|README\.md|LICENSE.*)$/, `unexpected file: ${file}`);
+    }
+  });
+
+  test("installs only the dependencies the package lists", () => {
+    const modules = path.join(installed, "node_modules");
+    const manifest = JSON.parse(fs.readFileSync(path.join(modules, "sb-types", "package.json"), "utf8"));
+    const names = fs.readdirSync(modules).filter((name) => !name.startsWith("."));
+
+    assert.deepEqual(names.sort(), ["sb-types", ...Object.keys(manifest.dependencies)].sort());
+    assert.ok(fs.existsSync(path.join(modules, ".bin", "sb-types")));
+    for (const removed of ["clear", "figlet", "mkdirp", "chalk", "dotenv"]) {
+      assert.ok(!names.includes(removed), `${removed} was installed`);
     }
   });
 
