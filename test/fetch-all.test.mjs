@@ -128,6 +128,23 @@ describe("request limit", () => {
     assert.equal(server.requests.length, 20);
     assert.equal(server.maxRunning(), 4);
   });
+
+  test("retries of rate-limited requests count towards the limit", async () => {
+    const datasources = Object.fromEntries(names(10, "ds").map((name) => [name, ["red"]]));
+    const limited = new Set();
+    const respond = (name) => {
+      if (limited.has(name)) return null;
+      limited.add(name);
+      return { status: 429, body: "{}", headers: { "retry-after": "0" } };
+    };
+    const { server, dir } = await setup(datasources, { delay: 100, respond });
+
+    const result = await runCli(dir);
+
+    assert.equal(result.code, 0, result.stderr);
+    assert.equal(server.requests.length, 20);
+    assert.equal(server.maxRunning(), 4);
+  });
 });
 
 describe("rate limits", { concurrency: true }, () => {

@@ -13,8 +13,10 @@ export const TSC = path.join(root, "node_modules", "typescript", "bin", "tsc");
 /**
  * Starts a fake Storyblok CDN. `datasources` maps a datasource name to entry names.
  * `respond(datasourceName, params)` may return `{ status, body, headers }` to replace the normal
- * answer, or only `{ headers }` to add to it (a `null` header is left out).
- * `delay` is how long each answer takes, in milliseconds.
+ * answer, `{ headers }` to add to it (a `null` header is left out), or `{ dropAfterHeaders: true }`
+ * to cut the connection.
+ * `delay` is how long each answer takes, in milliseconds. A normal answer sends its headers first,
+ * and its body takes as long again.
  */
 export const startFakeStoryblok = async (datasources, { respond, delay = 0 } = {}) => {
   const requests = [];
@@ -27,11 +29,17 @@ export const startFakeStoryblok = async (datasources, { respond, delay = 0 } = {
 
     running++;
     maxRunning = Math.max(maxRunning, running);
-    if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
-    running--;
+    const wait = () => delay && new Promise((resolve) => setTimeout(resolve, delay));
+    /** Sends the last part of an answer. The request no longer counts as running. */
+    const finish = (body) => {
+      running--;
+      res.end(body);
+    };
+    await wait();
 
     const custom = respond?.(url.searchParams.get("datasource"), params);
     if (custom?.dropAfterHeaders) {
+      running--;
       // Promise more bytes than are sent, then cut the connection.
       res.writeHead(200, { "content-type": "application/json", "content-length": 1000 });
       res.write('{"datasource_entries":');
@@ -40,13 +48,13 @@ export const startFakeStoryblok = async (datasources, { respond, delay = 0 } = {
 
     if (custom?.status) {
       res.writeHead(custom.status, { "content-type": "application/json", ...custom.headers });
-      return res.end(custom.body);
+      return finish(custom.body);
     }
 
     const entries = datasources[url.searchParams.get("datasource")];
     if (url.pathname !== "/datasource_entries" || !entries) {
       res.writeHead(404, { "content-type": "application/json" });
-      return res.end(JSON.stringify({ error: "not found" }));
+      return finish(JSON.stringify({ error: "not found" }));
     }
 
     // As in the real API: 25 entries per page by default, 1000 at most.
@@ -58,7 +66,9 @@ export const startFakeStoryblok = async (datasources, { respond, delay = 0 } = {
       "content-type": "application/json",
       ...Object.fromEntries(Object.entries(headers).filter(([, value]) => value !== null)),
     });
-    res.end(
+    res.flushHeaders();
+    await wait();
+    finish(
       JSON.stringify({
         datasource_entries: entries.slice(start, start + perPage).map((name, i) => ({
           id: start + i + 1,
