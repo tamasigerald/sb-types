@@ -144,7 +144,7 @@ describe("failed fetches", () => {
         endpoint: server.endpoint,
         token,
         // The datasource name is echoed in the 404 message, so it carries the encoded token.
-        datasources: [{ name: encoded }],
+        datasources: [{ name: encoded, typeName: "Encoded" }],
       }),
     });
 
@@ -197,26 +197,6 @@ describe("failed fetches", () => {
     assert.equal(result.code, 1);
     assert.match(result.stderr, /"colors".*HTTP 500/);
     assert.match(result.stderr, /"sizes".*HTTP 500/);
-  });
-
-  test("a formatter failure writes no file", async () => {
-    const server = await fakeServer({ colors: ["red"], "bad name": ["x"] });
-    const dir = createProject({
-      "sb-types.config.cjs": configFile({
-        endpoint: server.endpoint,
-        token: TOKEN,
-        datasources: [{ name: "colors" }, { name: "bad name", outputFile: "sizes.ts" }],
-      }),
-      "types/sb-types.ts": OLD,
-    });
-
-    // Prettier cannot parse `export type Bad name = ...`.
-    const result = await runCli(dir, ["-p", "-o"]);
-
-    assert.equal(result.code, 1, result.stdout + result.stderr);
-    assert.match(result.stderr, /Could not format \.\/types\/sizes\.ts/);
-    assert.equal(read(dir, "types/sb-types.ts"), OLD);
-    assert.ok(!fs.existsSync(path.join(dir, "types/sizes.ts")));
   });
 });
 

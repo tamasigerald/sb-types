@@ -1,0 +1,91 @@
+import { CliError } from "./errors";
+import type { ConfigDatasource, DatasourceResponse } from "@/types";
+
+const ESCAPES: Record<string, string> = {
+  "\\": "\\\\",
+  "'": "\\'",
+  "\b": "\\b",
+  "\t": "\\t",
+  "\n": "\\n",
+  "\f": "\\f",
+  "\r": "\\r",
+};
+
+// Quotes, backslashes, control characters, line and paragraph separators, and lone surrogates.
+const NEEDS_ESCAPE =
+  /[\\'\u0000-\u001f\u2028\u2029]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g;
+
+/** A single-quoted TypeScript string literal that holds exactly `text`. No formatter is needed. */
+export const toStringLiteral = (text: string) =>
+  `'${text.replace(
+    NEEDS_ESCAPE,
+    (char) => ESCAPES[char] ?? `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`
+  )}'`;
+
+/** Words that cannot be the name of a type alias: reserved words and built-in type names. */
+const RESERVED_TYPE_NAMES = new Set(
+  (
+    "any asserts bigint boolean break case catch class const continue debugger default delete do else " +
+    "enum export extends false finally for function if implements import in instanceof interface let " +
+    "never new null number object package private protected public return static string super switch " +
+    "symbol this throw true try typeof undefined unknown var void while with yield await"
+  ).split(" ")
+);
+
+const TYPE_NAME = /^[\p{ID_Start}$_][\p{ID_Continue}$\u200c\u200d]*$/u;
+
+const HINT = "Set `typeName` on the datasource to choose the name.";
+
+/** The type name of a datasource: `typeName`, or the name in PascalCase (`global-translations` becomes `GlobalTranslations`). */
+export const getTypeName = ({ name, typeName }: ConfigDatasource) => {
+  if (typeName !== undefined && typeof typeName !== "string") {
+    throw new CliError(`Datasource "${name}": \`typeName\` must be a string.`);
+  }
+
+  const result =
+    typeName ??
+    name
+      .split("-")
+      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+      .join("");
+
+  if (!TYPE_NAME.test(result)) {
+    throw new CliError(
+      `Datasource "${name}": "${result}" is not a valid TypeScript type name. ${HINT}`
+    );
+  }
+  if (RESERVED_TYPE_NAMES.has(result)) {
+    throw new CliError(
+      `Datasource "${name}": "${result}" is a reserved word and cannot be a type name. ${HINT}`
+    );
+  }
+  return result;
+};
+
+/** Fails when two datasources of one output file get the same type name. */
+export const assertUniqueTypeNames = (
+  datasources: { name: string; typeName: string }[],
+  displayPath: string
+) => {
+  const seen = new Map<string, string>();
+  for (const { name, typeName } of datasources) {
+    const first = seen.get(typeName);
+    if (first !== undefined) {
+      throw new CliError(
+        `Datasources "${first}" and "${name}" both generate the type "${typeName}" in ${displayPath}. ${HINT}`
+      );
+    }
+    seen.set(typeName, name);
+  }
+};
+
+/** The type of one datasource: the entry names without duplicates, sorted, or `never` when there are none. */
+export const parseDatasourceResponse = (
+  response: DatasourceResponse,
+  typeName: string
+) => {
+  const names = [...new Set(response.datasource_entries.map(({ name }) => name))].sort();
+  return `\nexport type ${typeName} = ${
+    names.length ? names.map(toStringLiteral).join(" | ") : "never"
+  };`;
+};

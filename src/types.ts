@@ -7,9 +7,19 @@ export type DatasourceResponse = {
   }[];
 };
 
+export type DatasourceListResponse = {
+  datasources: { id: number; name: string; slug: string }[];
+};
+
 export type ConfigDatasource = {
-  /** Storyblok datasource name */
+  /** Storyblok datasource name (the slug, such as `global-translations`) */
   name: string;
+  /**
+   * Name of the generated type. Use it when the name converted from the datasource name is
+   * not a valid TypeScript type name, or when two datasources in one file get the same name.
+   * @default the datasource name in PascalCase (`global-translations` becomes `GlobalTranslations`)
+   */
+  typeName?: string;
   /**
    * Output file name, relative to the folder of `outputPath`
    * (`outputPath: "./types/sb-types.ts"` and `outputFile: "colors.ts"` write `./types/colors.ts`).
