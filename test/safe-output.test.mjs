@@ -119,20 +119,25 @@ describe("failed fetches", () => {
     assertSafeFailure(dir, await runCli(dir), { stderr: /"colors"/ });
   });
 
-  test("a token with URL-special characters is hidden in either encoding", async () => {
-    const spaced = "tok en!(1)";
+  test("a token with URL-special characters is hidden in the query-encoded form", async () => {
+    const token = "tok en!(1)";
+    const encoded = new URLSearchParams({ t: token }).toString().slice(2);
+    const server = await fakeServer({});
     const dir = createProject({
       "sb-types.config.cjs": configFile({
-        endpoint: `not a url ${new URLSearchParams({ t: spaced }).toString().slice(2)}`,
-        token: spaced,
-        datasources: [{ name: "colors" }],
+        endpoint: server.endpoint,
+        token,
+        // The datasource name is echoed in the 404 message, so it carries the encoded token.
+        datasources: [{ name: encoded }],
       }),
     });
 
     const result = await runCli(dir);
 
     assert.equal(result.code, 1);
-    assert.doesNotMatch(result.stderr, /tok(\+| |%20)en/);
+    assert.match(result.stderr, /HTTP 404/);
+    assert.ok(!result.stderr.includes(encoded), result.stderr);
+    assert.ok(result.stderr.includes("***"), result.stderr);
   });
 
   test("one failed datasource among several writes no file at all", async () => {
@@ -312,6 +317,23 @@ describe("write stage", () => {
     assert.match(result.stderr, /Could not write the output files/);
     assert.equal(read(dir, "types/sb-types.ts"), OLD, "the first file is restored");
     assert.deepEqual(fs.readdirSync(path.join(dir, "types")).sort(), ["blocked.ts", "sb-types.ts"], "no temporary file is left");
+  });
+
+  test("a failed first run leaves no output file behind", async () => {
+    const server = await fakeServer({ colors: ["red"], sizes: ["s"] });
+    const dir = createProject({
+      "sb-types.config.cjs": `module.exports = ${JSON.stringify({
+        api: { endpoint: server.endpoint, token: TOKEN },
+        outputPath: "./types/sb-types.ts",
+        datasources: [{ name: "colors" }, { name: "sizes", outputFile: "blocked.ts" }],
+      })};\n`,
+    });
+    fs.mkdirSync(path.join(dir, "types/blocked.ts"), { recursive: true });
+
+    const result = await runCli(dir);
+
+    assert.equal(result.code, 1, result.stdout + result.stderr);
+    assert.deepEqual(fs.readdirSync(path.join(dir, "types")), ["blocked.ts"]);
   });
 
   test("an absolute outputPath lands under the current folder, as before", async () => {
