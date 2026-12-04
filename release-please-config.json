@@ -5,7 +5,8 @@
       "release-type": "node",
       "package-name": "sb-types",
       "bump-minor-pre-major": true,
-      "release-as": "0.4.0"
+      "release-as": "0.4.0",
+      "include-component-in-tag": false
     }
   }
 }
