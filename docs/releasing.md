@@ -22,7 +22,7 @@ Before 1.0.0:
 
 Other types (`chore`, `docs`, `test`, `ci`, `refactor`) do not start a release on their own.
 
-To force a version, set `release-as` for `.` in `release-please-config.json`, and remove it after that release.
+To force a version, set `release-as` for `.` in `release-please-config.json`, and remove it after that release. A leftover `release-as` makes every later release PR propose the same version again.
 
 ## Setup
 

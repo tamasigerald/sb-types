@@ -49,5 +49,7 @@ jobs:
           package-manager-cache: false # never use a cache in release builds
       - run: npm --version
       - run: npm ci
+      # Build first: npm reads the bin entry before prepublishOnly runs, and warns when its file is missing.
+      - run: npm run build
       # prepublishOnly runs the type check, build and tests before the upload.
       - run: npm publish
